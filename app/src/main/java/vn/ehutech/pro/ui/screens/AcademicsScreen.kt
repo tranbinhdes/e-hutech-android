@@ -1,0 +1,544 @@
+package vn.ehutech.pro.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import vn.ehutech.pro.data.model.CourseSection
+import vn.ehutech.pro.domain.AcademicAnalyzer
+import vn.ehutech.pro.ui.AcademicsSubTab
+import vn.ehutech.pro.ui.AppUiState
+import vn.ehutech.pro.ui.components.BentoCard
+import vn.ehutech.pro.ui.components.SectionHeader
+import vn.ehutech.pro.ui.components.StatusPill
+import vn.ehutech.pro.ui.theme.HutechColors
+
+@Composable
+fun AcademicsScreen(
+    state: AppUiState,
+    onSelectSubTab: (AcademicsSubTab) -> Unit,
+    onExportGradesCsv: () -> Unit,
+    onSelectSemester: (String) -> Unit,
+    onSelectSection: (CourseSection?) -> Unit,
+) {
+    var targetGpaInput by remember { mutableStateOf("3.60") }
+    var remainingCreditsInput by remember { mutableStateOf("30") }
+    var selectedGradeSemKey by remember(state.grades) {
+        mutableStateOf(state.grades.firstOrNull()?.semesterKey)
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Học tập & GPA", style = MaterialTheme.typography.headlineMedium)
+                if (state.academicsSubTab == AcademicsSubTab.GRADES && state.grades.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onExportGradesCsv),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Xuất Excel", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Segmented Tabs
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AcadSegButton("GPA & What-If", state.academicsSubTab == AcademicsSubTab.GPA, Modifier.weight(1f)) {
+                    onSelectSubTab(AcademicsSubTab.GPA)
+                }
+                AcadSegButton("Bảng điểm", state.academicsSubTab == AcademicsSubTab.GRADES, Modifier.weight(1f)) {
+                    onSelectSubTab(AcademicsSubTab.GRADES)
+                }
+                AcadSegButton("Học phần", state.academicsSubTab == AcademicsSubTab.COURSES, Modifier.weight(1f)) {
+                    onSelectSubTab(AcademicsSubTab.COURSES)
+                }
+            }
+        }
+
+        when (state.academicsSubTab) {
+            AcademicsSubTab.GPA -> {
+                val gpa = state.gpaAnalysis
+                if (gpa == null) {
+                    item {
+                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                            Text("Chưa có dữ liệu điểm để phân tích GPA", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                } else {
+                    // GPA Summary Bento
+                    item {
+                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
+                                    Text("GPA Tích lũy (Hệ 4)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        text = "%.2f".format(gpa.cumulativeGpa4),
+                                        fontSize = 38.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = "Hệ 10: %.2f  •  %d tín chỉ  •  %d môn".format(gpa.cumulativeGpa10, gpa.earnedCredits, gpa.totalCourses),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                StatusPill(gpa.classification, HutechColors.Emerald)
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = HutechColors.GoldDark.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, HutechColors.GoldDark.copy(alpha = 0.3f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = HutechColors.GoldDark, modifier = Modifier.size(20.dp))
+                                    Text(gpa.scholarshipSummary, style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    }
+
+                    // Interactive What-If Calculator
+                    item {
+                        val target = targetGpaInput.replace(",", ".").toDoubleOrNull() ?: 3.6
+                        val rem = remainingCreditsInput.toIntOrNull() ?: 30
+                        val whatIf = remember(gpa.cumulativeGpa4, gpa.earnedCredits, target, rem) {
+                            AcademicAnalyzer.calculateWhatIf(gpa.cumulativeGpa4, gpa.earnedCredits, target, rem)
+                        }
+                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(Icons.Rounded.AutoGraph, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text("Dự báo mục tiêu (What-If Calculator)", style = MaterialTheme.typography.titleMedium)
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OutlinedTextField(
+                                    value = targetGpaInput,
+                                    onValueChange = { targetGpaInput = it },
+                                    label = { Text("GPA mục tiêu") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                OutlinedTextField(
+                                    value = remainingCreditsInput,
+                                    onValueChange = { remainingCreditsInput = it },
+                                    label = { Text("TC còn lại") },
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Spacer(Modifier.height(10.dp))
+                            val tint = if (whatIf.feasible) HutechColors.Emerald else HutechColors.Crimson
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = tint.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = whatIf.message,
+                                    color = tint,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(12.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    // Retake ROI Ranking
+                    if (gpa.retakeRoi.isNotEmpty()) {
+                        item {
+                            SectionHeader("Gợi ý học cải thiện (ROI cao nhất)")
+                        }
+                        items(gpa.retakeRoi.take(5)) { item ->
+                            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(item.subjectName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "${item.credits} TC • Hiện tại: ${item.letterGrade} (${item.currentScore4})",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    StatusPill("+%.3f GPA nếu A".format(item.gpaGainIfA), HutechColors.Emerald)
+                                }
+                            }
+                        }
+                    }
+
+                    // Low Courses Warning
+                    if (gpa.lowCourses.isNotEmpty()) {
+                        item {
+                            BentoCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                borderColor = HutechColors.Amber.copy(alpha = 0.5f),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Rounded.Warning, contentDescription = null, tint = HutechColors.Amber)
+                                    Text("Môn điểm thấp cần lưu ý (${gpa.lowCourses.size})", style = MaterialTheme.typography.titleMedium)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                gpa.lowCourses.forEach { c ->
+                                    Text(
+                                        text = "• ${c.subjectName} (${c.credits} TC) — ${c.letterGrade} (${c.score10 ?: "—"})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            AcademicsSubTab.GRADES -> {
+                if (state.grades.isEmpty()) {
+                    item {
+                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                            Text("Chưa có dữ liệu bảng điểm", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                } else {
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(state.grades) { sem ->
+                                val active = sem.semesterKey == selectedGradeSemKey
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { selectedGradeSemKey = sem.semesterKey },
+                                ) {
+                                    Text(
+                                        text = sem.semesterName,
+                                        color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val activeSem = state.grades.firstOrNull { it.semesterKey == selectedGradeSemKey } ?: state.grades.first()
+                    item {
+                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column {
+                                    Text("GPA Học kỳ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(activeSem.semesterGpa4?.let { "%.2f".format(it) } ?: "—", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text("Tín chỉ đạt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("${activeSem.earnedCredits} TC", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                    }
+
+                    items(activeSem.courses) { course ->
+                        val gradeColor = when {
+                            (course.score4 ?: 0.0) >= 3.5 -> HutechColors.Emerald
+                            (course.score4 ?: 0.0) >= 2.5 -> HutechColors.Sky
+                            (course.score4 ?: 0.0) >= 2.0 -> HutechColors.Amber
+                            else -> HutechColors.Crimson
+                        }
+                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(course.subjectName, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "${course.subjectCode} • ${course.credits} TC",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "KT1: ${course.kt1.ifBlank { "—" }}  |  KT2: ${course.kt2.ifBlank { "—" }}  |  Thi: ${course.finalExam.ifBlank { "—" }}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    StatusPill(course.letterGrade, gradeColor)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        text = "${course.score10 ?: "—"} / ${course.score4 ?: "—"}",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            AcademicsSubTab.COURSES -> {
+                val selectedSec = state.selectedSection
+                if (selectedSec != null) {
+                    item {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = { onSelectSection(null) }) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại")
+                            }
+                            Column {
+                                Text(selectedSec.subjectName, style = MaterialTheme.typography.titleMedium)
+                                Text("${selectedSec.subjectCode} • GV: ${selectedSec.lecturer}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+
+                    if (state.isLoadingSectionDetail) {
+                        item {
+                            Row(modifier = Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    } else {
+                        item {
+                            val present = state.sectionAttendance.count { it.isPresent }
+                            val total = state.sectionAttendance.size
+                            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("Lịch sử điểm danh", style = MaterialTheme.typography.titleMedium)
+                                    StatusPill("$present/$total buổi có mặt", HutechColors.Emerald)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                if (state.sectionAttendance.isEmpty()) {
+                                    Text("Chưa có dữ liệu điểm danh.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                } else {
+                                    state.sectionAttendance.forEachIndexed { idx, log ->
+                                        if (idx > 0) HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp), color = MaterialTheme.colorScheme.outline)
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column {
+                                                Text(log.date, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                                if (log.period.isNotBlank()) Text(log.period, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            }
+                                            StatusPill(
+                                                text = log.status,
+                                                color = when {
+                                                    log.isPresent -> HutechColors.Emerald
+                                                    log.isAbsent -> HutechColors.Crimson
+                                                    else -> HutechColors.Amber
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        item {
+                            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(Icons.Rounded.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Text("Danh sách sinh viên (${state.sectionStudents.size})", style = MaterialTheme.typography.titleMedium)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                state.sectionStudents.take(30).forEach { stu ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text(stu.fullName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                        Text("${stu.mssv} • ${stu.classCode}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if (state.semesters.isNotEmpty()) {
+                        item {
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(state.semesters) { sem ->
+                                    val active = sem.code == state.selectedSemesterCode
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onSelectSemester(sem.code) },
+                                    ) {
+                                        Text(
+                                            text = sem.name,
+                                            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    items(state.courseSections) { sec ->
+                        BentoCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onSelectSection(sec) },
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(sec.subjectName, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        text = "${sec.subjectCode} • Nhóm ${sec.group} • ${sec.credits} TC",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = "GV: ${sec.lecturer} • Phòng: ${sec.room}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AcadSegButton(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
+    ) {
+        Text(
+            text = label,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            fontSize = 12.sp,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 10.dp).fillMaxWidth(),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
+}

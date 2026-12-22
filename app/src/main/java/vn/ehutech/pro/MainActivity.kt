@@ -1,0 +1,290 @@
+package vn.ehutech.pro
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import vn.ehutech.pro.ui.MainTab
+import vn.ehutech.pro.ui.MainViewModel
+import vn.ehutech.pro.ui.components.FloatingGlassNavBar
+import vn.ehutech.pro.ui.components.StudentIdCardDialog
+import vn.ehutech.pro.ui.screens.AcademicsScreen
+import vn.ehutech.pro.ui.screens.AttendanceBottomSheet
+import vn.ehutech.pro.ui.screens.HomeScreen
+import vn.ehutech.pro.ui.screens.LoginScreen
+import vn.ehutech.pro.ui.screens.ScheduleScreen
+import vn.ehutech.pro.ui.screens.UtilitiesScreen
+import vn.ehutech.pro.ui.theme.EHutechProTheme
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* Người dùng có thể thay đổi lại bất cứ lúc nào trong Cài đặt */ }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            val state by viewModel.uiState.collectAsState()
+            val snackbarHostState = remember { SnackbarHostState() }
+
+            LaunchedEffect(Unit) {
+                runCatching { requestNotificationPermissionIfNeeded() }
+            }
+
+            LaunchedEffect(state.bannerMessage) {
+                state.bannerMessage?.let { msg ->
+                    snackbarHostState.showSnackbar(msg)
+                    viewModel.clearBanner()
+                }
+            }
+
+            EHutechProTheme(darkTheme = state.darkTheme) {
+                if (state.activeAccount == null) {
+                    LoginScreen(
+                        isLoading = state.isLoggingIn,
+                        errorMessage = state.loginError,
+                        onLogin = { u, p -> viewModel.login(u, p) },
+                        onDemo = { viewModel.loginDemo() },
+                    )
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            when (state.selectedTab) {
+                                MainTab.HOME -> HomeScreen(
+                                    state = state,
+                                    onToggleTheme = { viewModel.toggleTheme() },
+                                    onRefresh = { viewModel.refreshAllData(force = true) },
+                                    onOpenStudentId = { viewModel.openStudentIdDialog(true) },
+                                    onOpenAttendance = { viewModel.openAttendanceSheet(true) },
+                                    onOpenSchedule = { viewModel.openSchedule(it) },
+                                    onOpenAcademics = { viewModel.openAcademics(it) },
+                                    onOpenUtilities = { viewModel.openUtilities(it) },
+                                    onToggleReminder = { enabled ->
+                                        viewModel.updateReminderSettings(state.reminderSettings.copy(enabled = enabled))
+                                    },
+                                    onSelectReminderMinutes = { mins ->
+                                        viewModel.updateReminderSettings(state.reminderSettings.copy(minutesBefore = mins))
+                                    },
+                                )
+                                MainTab.SCHEDULE -> ScheduleScreen(
+                                    state = state,
+                                    onSelectSubTab = { viewModel.openSchedule(it) },
+                                    onChangeWeek = { viewModel.setWeekOffset(it) },
+                                    onExportIcs = {
+                                        shareExportFile(
+                                            filename = "tkb_hutech.ics",
+                                            mimeType = "text/calendar",
+                                            content = viewModel.buildIcsContent(),
+                                        )
+                                    },
+                                )
+                                MainTab.ACADEMICS -> AcademicsScreen(
+                                    state = state,
+                                    onSelectSubTab = { viewModel.openAcademics(it) },
+                                    onExportGradesCsv = {
+                                        shareExportFile(
+                                            filename = "bang_diem_hutech.csv",
+                                            mimeType = "text/csv",
+                                            content = viewModel.buildGradesCsvContent(),
+                                        )
+                                    },
+                                    onSelectSemester = { viewModel.loadCourseSections(it) },
+                                    onSelectSection = { viewModel.selectCourseSection(it) },
+                                )
+                                MainTab.UTILITIES -> UtilitiesScreen(
+                                    state = state,
+                                    onSelectSubTab = { viewModel.openUtilities(it) },
+                                    onSelectNoticeCategory = { viewModel.loadNotices(it, force = false) },
+                                    onOpenUrl = { openExternalUrl(it) },
+                                    onAddSv5tEvidence = { c, t -> viewModel.addSv5tEvidence(c, t) },
+                                    onRemoveSv5tEvidence = { viewModel.removeSv5tEvidence(it) },
+                                    onSelectCampus = { viewModel.setPreferredCampus(it) },
+                                    onSwitchAccount = { viewModel.switchAccount(it) },
+                                    onLogoutAccount = { viewModel.logoutAccount(it) },
+                                    onOpenAddAccount = { viewModel.openAddAccountDialog(true) },
+                                    onPingApi = { viewModel.pingApi() },
+                                    onUpdateReminderSettings = { viewModel.updateReminderSettings(it) },
+                                    onSendTestNotification = { viewModel.sendTestNotification() },
+                                    onCheckGitHubUpdate = { viewModel.checkGitHubUpdate() },
+                                )
+                            }
+                        }
+
+                        FloatingGlassNavBar(
+                            selectedTab = state.selectedTab,
+                            onSelectTab = { viewModel.selectTab(it) },
+                            onQuickAttendance = { viewModel.openAttendanceSheet(true) },
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+
+                        SnackbarHost(
+                            hostState = snackbarHostState,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 94.dp, start = 16.dp, end = 16.dp),
+                        )
+                    }
+
+                    if (state.showAttendanceSheet) {
+                        AttendanceBottomSheet(
+                            preferredCampus = state.preferredCampus,
+                            isSubmitting = state.isSubmittingAttendance,
+                            feedback = state.attendanceFeedback,
+                            onSelectCampus = { viewModel.setPreferredCampus(it) },
+                            onSubmitCode = { viewModel.submitAttendance(it) },
+                            onDismiss = { viewModel.openAttendanceSheet(false) },
+                        )
+                    }
+
+                    if (state.showStudentIdDialog) {
+                        state.activeAccount?.let { acc ->
+                            StudentIdCardDialog(
+                                account = acc,
+                                gpa4 = state.gpaAnalysis?.cumulativeGpa4,
+                                onDismiss = { viewModel.openStudentIdDialog(false) },
+                            )
+                        }
+                    }
+
+                    if (state.showAddAccountDialog) {
+                        AddAccountDialog(
+                            isLoading = state.isLoggingIn,
+                            error = state.loginError,
+                            onLogin = { u, p -> viewModel.login(u, p) },
+                            onDismiss = { viewModel.openAddAccountDialog(false) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    private fun openExternalUrl(url: String) {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            Toast.makeText(this, "Không thể mở liên kết.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun shareExportFile(filename: String, mimeType: String, content: String) {
+        runCatching {
+            val dir = File(cacheDir, "exports").apply { mkdirs() }
+            val file = File(dir, filename)
+            file.writeText(content, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = mimeType
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "Chia sẻ $filename"))
+        }.onFailure {
+            Toast.makeText(this, "Không thể xuất tệp: ${it.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+@Composable
+private fun AddAccountDialog(
+    isLoading: Boolean,
+    error: String?,
+    onLogin: (String, String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Thêm tài khoản HUTECH") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("MSSV") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("Mật khẩu") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (!error.isNullOrBlank()) {
+                    Text(error, color = vn.ehutech.pro.ui.theme.HutechColors.Crimson)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onLogin(username, password) },
+                enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
+            ) {
+                Text(if (isLoading) "Đang kiểm tra..." else "Đăng nhập")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Hủy") }
+        },
+    )
+}

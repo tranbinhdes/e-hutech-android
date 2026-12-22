@@ -1,0 +1,380 @@
+package vn.ehutech.pro.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import vn.ehutech.pro.data.local.CryptoVault
+import vn.ehutech.pro.data.local.ReminderScheduler
+import vn.ehutech.pro.data.model.ApiHealthMetrics
+import vn.ehutech.pro.data.model.AttendanceLogItem
+import vn.ehutech.pro.data.model.ClassStudent
+import vn.ehutech.pro.data.model.CourseSection
+import vn.ehutech.pro.data.model.ExamItem
+import vn.ehutech.pro.data.model.GpaAnalysis
+import vn.ehutech.pro.data.model.HutechCampuses
+import vn.ehutech.pro.data.model.PortalNotice
+import vn.ehutech.pro.data.model.ReminderSettings
+import vn.ehutech.pro.data.model.SavedAccount
+import vn.ehutech.pro.data.model.ScheduleSession
+import vn.ehutech.pro.data.model.SemesterGrades
+import vn.ehutech.pro.data.model.SemesterOption
+import vn.ehutech.pro.data.repository.HutechRepository
+import vn.ehutech.pro.data.repository.RepoResult
+import vn.ehutech.pro.domain.AcademicAnalyzer
+
+enum class MainTab { HOME, SCHEDULE, ACADEMICS, UTILITIES }
+enum class ScheduleSubTab { TIMETABLE, EXAMS }
+enum class AcademicsSubTab { GPA, GRADES, COURSES }
+enum class UtilitiesSubTab { NOTICES, SV5T, SYSTEM }
+
+data class AppUiState(
+    val darkTheme: Boolean = true,
+    val activeAccount: SavedAccount? = null,
+    val accounts: List<SavedAccount> = emptyList(),
+    val selectedTab: MainTab = MainTab.HOME,
+    val scheduleSubTab: ScheduleSubTab = ScheduleSubTab.TIMETABLE,
+    val academicsSubTab: AcademicsSubTab = AcademicsSubTab.GPA,
+    val utilitiesSubTab: UtilitiesSubTab = UtilitiesSubTab.NOTICES,
+
+    val isLoggingIn: Boolean = false,
+    val loginError: String? = null,
+    val showAddAccountDialog: Boolean = false,
+
+    val isRefreshing: Boolean = false,
+    val bannerMessage: String? = null,
+
+    val schedule: List<ScheduleSession> = emptyList(),
+    val weekOffset: Int = 0,
+    val exams: List<ExamItem> = emptyList(),
+    val grades: List<SemesterGrades> = emptyList(),
+    val gpaAnalysis: GpaAnalysis? = null,
+
+    val semesters: List<SemesterOption> = emptyList(),
+    val selectedSemesterCode: String? = null,
+    val courseSections: List<CourseSection> = emptyList(),
+    val selectedSection: CourseSection? = null,
+    val sectionAttendance: List<AttendanceLogItem> = emptyList(),
+    val sectionStudents: List<ClassStudent> = emptyList(),
+    val isLoadingSectionDetail: Boolean = false,
+
+    val preferredCampus: String = HutechCampuses.ALL.first().name,
+    val showAttendanceSheet: Boolean = false,
+    val isSubmittingAttendance: Boolean = false,
+    val attendanceFeedback: Pair<Boolean, String>? = null,
+
+    val showStudentIdDialog: Boolean = false,
+
+    val noticeCategory: String = "daotao",
+    val notices: List<PortalNotice> = emptyList(),
+    val isLoadingNotices: Boolean = false,
+
+    val sv5tEvidences: List<Pair<String, String>> = emptyList(),
+    val reminderSettings: ReminderSettings = ReminderSettings(),
+    val healthMetrics: ApiHealthMetrics = ApiHealthMetrics(),
+    val isCheckingUpdate: Boolean = false,
+    val updateInfo: vn.ehutech.pro.data.remote.AppUpdateInfo? = null,
+    val updateError: String? = null,
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val vault = CryptoVault(application)
+    private val repo = HutechRepository(vault)
+
+    private val _uiState = MutableStateFlow(
+        AppUiState(
+            darkTheme = vault.isDarkTheme(),
+            activeAccount = vault.getActiveAccount(),
+            accounts = vault.getAccounts(),
+            preferredCampus = vault.getPreferredCampus(),
+            reminderSettings = vault.getReminderSettings(),
+            sv5tEvidences = vault.getSv5tEvidences(),
+        ),
+    )
+    val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+
+    init {
+        if (_uiState.value.activeAccount != null) {
+            refreshAllData(force = false)
+        }
+        loadNotices("daotao", force = false)
+        pingApi()
+    }
+
+    fun toggleTheme() {
+        val next = !_uiState.value.darkTheme
+        vault.setDarkTheme(next)
+        _uiState.update { it.copy(darkTheme = next) }
+    }
+
+    fun selectTab(tab: MainTab) {
+        _uiState.update { it.copy(selectedTab = tab) }
+    }
+
+    fun openSchedule(subTab: ScheduleSubTab) {
+        _uiState.update { it.copy(selectedTab = MainTab.SCHEDULE, scheduleSubTab = subTab) }
+    }
+
+    fun openAcademics(subTab: AcademicsSubTab) {
+        _uiState.update { it.copy(selectedTab = MainTab.ACADEMICS, academicsSubTab = subTab) }
+    }
+
+    fun openUtilities(subTab: UtilitiesSubTab) {
+        _uiState.update { it.copy(selectedTab = MainTab.UTILITIES, utilitiesSubTab = subTab) }
+    }
+
+    fun setWeekOffset(offset: Int) {
+        _uiState.update { it.copy(weekOffset = offset) }
+    }
+
+    fun openAttendanceSheet(open: Boolean) {
+        _uiState.update { it.copy(showAttendanceSheet = open, attendanceFeedback = if (open) null else it.attendanceFeedback) }
+    }
+
+    fun openStudentIdDialog(open: Boolean) {
+        _uiState.update { it.copy(showStudentIdDialog = open) }
+    }
+
+    fun openAddAccountDialog(open: Boolean) {
+        _uiState.update { it.copy(showAddAccountDialog = open, loginError = null) }
+    }
+
+    fun clearBanner() {
+        _uiState.update { it.copy(bannerMessage = null) }
+    }
+
+    fun login(username: String, password: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoggingIn = true, loginError = null) }
+            when (val res = repo.login(username, password)) {
+                is RepoResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoggingIn = false,
+                            activeAccount = res.data,
+                            accounts = vault.getAccounts(),
+                            showAddAccountDialog = false,
+                            selectedTab = MainTab.HOME,
+                            bannerMessage = "Đăng nhập thành công: ${res.data.fullName}",
+                        )
+                    }
+                    refreshAllData(force = true)
+                }
+                is RepoResult.Error -> {
+                    _uiState.update { it.copy(isLoggingIn = false, loginError = res.message) }
+                }
+            }
+        }
+    }
+
+    fun loginDemo() {
+        val demo = repo.loginDemo()
+        _uiState.update {
+            it.copy(
+                activeAccount = demo,
+                accounts = vault.getAccounts(),
+                loginError = null,
+                showAddAccountDialog = false,
+                selectedTab = MainTab.HOME,
+                bannerMessage = null,
+            )
+        }
+        refreshAllData(force = true)
+    }
+
+    fun switchAccount(username: String) {
+        vault.setActiveUsername(username)
+        val active = vault.getActiveAccount()
+        _uiState.update {
+            it.copy(
+                activeAccount = active,
+                accounts = vault.getAccounts(),
+                selectedSection = null,
+                bannerMessage = active?.let { a -> "Đã chuyển sang ${a.fullName} (${a.username})" },
+            )
+        }
+        refreshAllData(force = false)
+    }
+
+    fun logoutAccount(username: String) {
+        vault.removeAccount(username)
+        val active = vault.getActiveAccount()
+        _uiState.update {
+            it.copy(
+                activeAccount = active,
+                accounts = vault.getAccounts(),
+                schedule = if (active == null) emptyList() else it.schedule,
+                exams = if (active == null) emptyList() else it.exams,
+                grades = if (active == null) emptyList() else it.grades,
+                gpaAnalysis = if (active == null) null else it.gpaAnalysis,
+            )
+        }
+        if (active != null) refreshAllData(force = false)
+    }
+
+    fun refreshAllData(force: Boolean = true) {
+        val account = _uiState.value.activeAccount ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isRefreshing = true) }
+            val tkbDef = async { repo.fetchSchedule(account, force) }
+            val examDef = async { repo.fetchExams(account, force) }
+            val gradeDef = async { repo.fetchGrades(account, force) }
+            val semDef = async { repo.fetchSemesters(account) }
+
+            val tkbRes = tkbDef.await()
+            val examRes = examDef.await()
+            val gradeRes = gradeDef.await()
+            val semRes = semDef.await()
+
+            val scheduleList = (tkbRes as? RepoResult.Success)?.data ?: _uiState.value.schedule
+            val examList = (examRes as? RepoResult.Success)?.data ?: _uiState.value.exams
+            val gradeList = (gradeRes as? RepoResult.Success)?.data ?: _uiState.value.grades
+            val semList = (semRes as? RepoResult.Success)?.data ?: _uiState.value.semesters
+            val gpa = if (gradeList.isNotEmpty()) AcademicAnalyzer.analyzeGrades(gradeList) else null
+
+            val firstSem = _uiState.value.selectedSemesterCode ?: semList.firstOrNull()?.code
+            _uiState.update {
+                it.copy(
+                    isRefreshing = false,
+                    schedule = scheduleList,
+                    exams = examList,
+                    grades = gradeList,
+                    gpaAnalysis = gpa,
+                    semesters = semList,
+                    selectedSemesterCode = firstSem,
+                    healthMetrics = repo.apiClient.currentMetrics(),
+                )
+            }
+
+            if (firstSem != null) {
+                loadCourseSections(firstSem)
+            }
+            ReminderScheduler.scheduleAll(getApplication(), _uiState.value.reminderSettings, scheduleList, examList)
+        }
+    }
+
+    fun loadCourseSections(semesterCode: String) {
+        val account = _uiState.value.activeAccount ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(selectedSemesterCode = semesterCode, selectedSection = null) }
+            when (val res = repo.fetchCourseSections(account, semesterCode)) {
+                is RepoResult.Success -> _uiState.update { it.copy(courseSections = res.data) }
+                is RepoResult.Error -> _uiState.update { it.copy(bannerMessage = res.message) }
+            }
+        }
+    }
+
+    fun selectCourseSection(section: CourseSection?) {
+        _uiState.update { it.copy(selectedSection = section, sectionAttendance = emptyList(), sectionStudents = emptyList()) }
+        if (section == null) return
+        val account = _uiState.value.activeAccount ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingSectionDetail = true) }
+            val attDef = async { repo.fetchCourseAttendance(account, section.keyCheck) }
+            val stuDef = async { repo.fetchCourseStudents(account, section.keyCheck) }
+            val att = (attDef.await() as? RepoResult.Success)?.data ?: emptyList()
+            val stu = (stuDef.await() as? RepoResult.Success)?.data ?: emptyList()
+            _uiState.update {
+                it.copy(
+                    isLoadingSectionDetail = false,
+                    sectionAttendance = att,
+                    sectionStudents = stu,
+                )
+            }
+        }
+    }
+
+    fun setPreferredCampus(campusName: String) {
+        vault.setPreferredCampus(campusName)
+        _uiState.update { it.copy(preferredCampus = campusName) }
+    }
+
+    fun submitAttendance(code: String) {
+        val account = _uiState.value.activeAccount ?: return
+        val campus = HutechCampuses.findByName(_uiState.value.preferredCampus)
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSubmittingAttendance = true, attendanceFeedback = null) }
+            when (val res = repo.submitAttendance(account, code, campus)) {
+                is RepoResult.Success -> _uiState.update {
+                    it.copy(isSubmittingAttendance = false, attendanceFeedback = true to res.data)
+                }
+                is RepoResult.Error -> _uiState.update {
+                    it.copy(isSubmittingAttendance = false, attendanceFeedback = false to res.message)
+                }
+            }
+        }
+    }
+
+    fun loadNotices(categoryKey: String, force: Boolean = false) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(noticeCategory = categoryKey, isLoadingNotices = true) }
+            val mssv = _uiState.value.activeAccount?.username.orEmpty()
+            val custom = if (categoryKey == "faculty" && mssv.isNotBlank()) {
+                vn.ehutech.pro.data.remote.HutechPortalClient.facultySourceFor(mssv)
+            } else {
+                null
+            }
+            val items = repo.fetchPortalNotices(categoryKey, force, custom)
+            _uiState.update { it.copy(notices = items, isLoadingNotices = false) }
+        }
+    }
+
+    fun updateReminderSettings(settings: ReminderSettings) {
+        vault.saveReminderSettings(settings)
+        _uiState.update { it.copy(reminderSettings = settings) }
+        ReminderScheduler.scheduleAll(getApplication(), settings, _uiState.value.schedule, _uiState.value.exams)
+    }
+
+    fun sendTestNotification() {
+        ReminderScheduler.sendTestNotification(getApplication(), _uiState.value.schedule)
+        _uiState.update { it.copy(bannerMessage = "Đã gửi thông báo thử lên thanh trạng thái!") }
+    }
+
+    fun addSv5tEvidence(criterion: String, title: String) {
+        if (title.isBlank()) return
+        vault.addSv5tEvidence(criterion, title.trim())
+        _uiState.update { it.copy(sv5tEvidences = vault.getSv5tEvidences()) }
+    }
+
+    fun removeSv5tEvidence(index: Int) {
+        vault.removeSv5tEvidence(index)
+        _uiState.update { it.copy(sv5tEvidences = vault.getSv5tEvidences()) }
+    }
+
+    fun pingApi() {
+        viewModelScope.launch {
+            val metrics = repo.pingApi()
+            _uiState.update { it.copy(healthMetrics = metrics) }
+        }
+    }
+
+    fun checkGitHubUpdate() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isCheckingUpdate = true, updateError = null) }
+            val res = vn.ehutech.pro.data.remote.GitHubUpdateChecker.checkLatest()
+            res.onSuccess { info ->
+                _uiState.update {
+                    it.copy(
+                        isCheckingUpdate = false,
+                        updateInfo = info,
+                        bannerMessage = if (info.hasUpdate) "Có bản mới v${info.latestVersion} trên GitHub!" else "Bạn đang dùng bản mới nhất (v${info.currentVersion}).",
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(isCheckingUpdate = false, updateError = err.message ?: "Không kiểm tra được cập nhật.")
+                }
+            }
+        }
+    }
+
+    fun buildIcsContent(): String = AcademicAnalyzer.generateIcs(_uiState.value.schedule)
+
+    fun buildGradesCsvContent(): String = AcademicAnalyzer.generateGradesCsv(_uiState.value.grades)
+}

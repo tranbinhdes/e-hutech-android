@@ -1,0 +1,2 @@
+-keepattributes *Annotation*
+-keep class vn.ehutech.pro.data.model.** { *; }

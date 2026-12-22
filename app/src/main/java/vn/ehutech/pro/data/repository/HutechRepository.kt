@@ -1,0 +1,437 @@
+package vn.ehutech.pro.data.repository
+
+import org.json.JSONArray
+import org.json.JSONObject
+import vn.ehutech.pro.data.local.CryptoVault
+import vn.ehutech.pro.data.model.ApiHealthMetrics
+import vn.ehutech.pro.data.model.AttendanceLogItem
+import vn.ehutech.pro.data.model.CampusLocation
+import vn.ehutech.pro.data.model.ClassStudent
+import vn.ehutech.pro.data.model.CourseGrade
+import vn.ehutech.pro.data.model.CourseSection
+import vn.ehutech.pro.data.model.ExamItem
+import vn.ehutech.pro.data.model.PortalNotice
+import vn.ehutech.pro.data.model.SavedAccount
+import vn.ehutech.pro.data.model.ScheduleSession
+import vn.ehutech.pro.data.model.SemesterGrades
+import vn.ehutech.pro.data.model.SemesterOption
+import vn.ehutech.pro.data.remote.HutechApiClient
+import vn.ehutech.pro.data.remote.HutechPortalClient
+import vn.ehutech.pro.domain.AcademicAnalyzer
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.UUID
+
+sealed class RepoResult<out T> {
+    data class Success<T>(val data: T, val fromCache: Boolean = false) : RepoResult<T>()
+    data class Error(val message: String) : RepoResult<Nothing>()
+}
+
+class HutechRepository(
+    val vault: CryptoVault,
+    val apiClient: HutechApiClient = HutechApiClient(),
+    val portalClient: HutechPortalClient = HutechPortalClient(),
+) {
+
+    suspend fun login(username: String, password: String): RepoResult<SavedAccount> {
+        val cleanUser = username.trim()
+        if (cleanUser.isBlank() || password.isBlank()) {
+            return RepoResult.Error("Vui lòng nhập đầy đủ MSSV và mật khẩu.")
+        }
+        val deviceUuid = UUID.randomUUID().toString()
+        val resp = apiClient.login(cleanUser, password, deviceUuid)
+        if (!resp.ok) {
+            return RepoResult.Error(resp.errorMessage.ifBlank { "Đăng nhập thất bại. Kiểm tra lại MSSV/mật khẩu." })
+        }
+
+        return runCatching {
+            val json = JSONObject(resp.body)
+            val token = extractToken(json)
+            if (token.isNullOrBlank()) {
+                return RepoResult.Error("Tài khoản hoặc mật khẩu không đúng.")
+            }
+            val data = json.optJSONObject("data")
+            val oldRes = json.optJSONObject("old_login_info")?.optJSONObject("result")
+            val fullName = data?.optString("ho_ten").orEmpty()
+                .ifBlank { oldRes?.optString("Ho_Ten").orEmpty() }
+                .ifBlank { cleanUser }
+            val email = data?.optString("email").orEmpty().ifBlank { oldRes?.optString("email").orEmpty() }
+            val phone = data?.optString("so_dien_thoai").orEmpty()
+            val classCode = data?.optString("ten_lop").orEmpty().ifBlank { data?.optString("lop").orEmpty() }
+            val faculty = data?.optString("ten_khoa").orEmpty().ifBlank { AcademicAnalyzer.inferFacultyFromMssv(cleanUser) }
+            val major = data?.optString("ten_nganh").orEmpty()
+            val cohort = AcademicAnalyzer.inferCohortFromMssv(cleanUser)
+
+            val account = SavedAccount(
+                username = cleanUser,
+                password = password,
+                deviceUuid = deviceUuid,
+                token = token,
+                fullName = fullName,
+                email = email,
+                phone = phone,
+                classCode = classCode,
+                faculty = faculty,
+                major = major,
+                cohort = cohort,
+                isDemo = false,
+            )
+            vault.saveAccount(account, setActive = true)
+            RepoResult.Success(account)
+        }.getOrElse {
+            RepoResult.Error("Không thể phân tích phản hồi đăng nhập từ HUTECH.")
+        }
+    }
+
+    fun loginDemo(): SavedAccount {
+        val demo = DemoDataProvider.demoAccount()
+        vault.saveAccount(demo, setActive = true)
+        return demo
+    }
+
+    private suspend fun refreshToken(account: SavedAccount): String? {
+        if (account.isDemo || account.password.isBlank()) return null
+        val resp = apiClient.login(account.username, account.password, account.deviceUuid)
+        if (!resp.ok) return null
+        val newToken = runCatching { extractToken(JSONObject(resp.body)) }.getOrNull()
+        if (!newToken.isNullOrBlank()) {
+            vault.updateToken(account.username, newToken)
+        }
+        return newToken
+    }
+
+    suspend fun fetchSchedule(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<ScheduleSession>> {
+        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoSchedule())
+
+        val cacheKey = "tkb_${account.username}"
+        if (!forceRefresh) {
+            vault.getCachedJson(cacheKey, CACHE_TKB_MS)?.let { cached ->
+                val parsed = parseTimetable(cached)
+                if (parsed.isNotEmpty()) return RepoResult.Success(parsed, fromCache = true)
+            }
+        }
+
+        val resp = apiClient.getTimetable(account.token) { refreshToken(account) }
+        if (!resp.ok) {
+            vault.getCachedJson(cacheKey, Long.MAX_VALUE)?.let { stale ->
+                return RepoResult.Success(parseTimetable(stale), fromCache = true)
+            }
+            return RepoResult.Error(resp.errorMessage)
+        }
+
+        vault.saveCachedJson(cacheKey, resp.body)
+        return RepoResult.Success(parseTimetable(resp.body))
+    }
+
+    suspend fun fetchExams(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<ExamItem>> {
+        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoExams())
+
+        val cacheKey = "exams_${account.username}"
+        if (!forceRefresh) {
+            vault.getCachedJson(cacheKey, CACHE_LONG_MS)?.let { cached ->
+                return RepoResult.Success(parseExams(cached), fromCache = true)
+            }
+        }
+
+        val resp = apiClient.getExams(account.token) { refreshToken(account) }
+        if (!resp.ok) {
+            vault.getCachedJson(cacheKey, Long.MAX_VALUE)?.let { stale ->
+                return RepoResult.Success(parseExams(stale), fromCache = true)
+            }
+            return RepoResult.Error(resp.errorMessage)
+        }
+        vault.saveCachedJson(cacheKey, resp.body)
+        return RepoResult.Success(parseExams(resp.body))
+    }
+
+    suspend fun fetchGrades(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<SemesterGrades>> {
+        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoGrades())
+
+        val cacheKey = "grades_${account.username}"
+        if (!forceRefresh) {
+            vault.getCachedJson(cacheKey, CACHE_LONG_MS)?.let { cached ->
+                return RepoResult.Success(parseGrades(cached), fromCache = true)
+            }
+        }
+
+        val resp = apiClient.getGrades(account.token) { refreshToken(account) }
+        if (!resp.ok) {
+            vault.getCachedJson(cacheKey, Long.MAX_VALUE)?.let { stale ->
+                return RepoResult.Success(parseGrades(stale), fromCache = true)
+            }
+            return RepoResult.Error(resp.errorMessage)
+        }
+        vault.saveCachedJson(cacheKey, resp.body)
+        return RepoResult.Success(parseGrades(resp.body))
+    }
+
+    suspend fun fetchSemesters(account: SavedAccount): RepoResult<List<SemesterOption>> {
+        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoSemesters())
+        val resp = apiClient.getSemesters(account.token) { refreshToken(account) }
+        if (!resp.ok) return RepoResult.Error(resp.errorMessage)
+        return RepoResult.Success(parseSemesters(resp.body))
+    }
+
+    suspend fun fetchCourseSections(account: SavedAccount, semesterCode: String): RepoResult<List<CourseSection>> {
+        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoCourseSections())
+        val resp = apiClient.searchCourseSections(account.token, listOf(semesterCode)) { refreshToken(account) }
+        if (!resp.ok) return RepoResult.Error(resp.errorMessage)
+        return RepoResult.Success(parseCourseSections(resp.body, semesterCode))
+    }
+
+    suspend fun fetchCourseAttendance(account: SavedAccount, keyCheck: String): RepoResult<List<AttendanceLogItem>> {
+        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoAttendanceLogs())
+        val resp = apiClient.getCourseAttendance(account.token, keyCheck) { refreshToken(account) }
+        if (!resp.ok) return RepoResult.Error(resp.errorMessage)
+        return RepoResult.Success(parseAttendanceLogs(resp.body))
+    }
+
+    suspend fun fetchCourseStudents(account: SavedAccount, keyCheck: String): RepoResult<List<ClassStudent>> {
+        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoClassStudents())
+        val resp = apiClient.getCourseStudents(account.token, keyCheck) { refreshToken(account) }
+        if (!resp.ok) return RepoResult.Error(resp.errorMessage)
+        return RepoResult.Success(parseClassStudents(resp.body))
+    }
+
+    suspend fun submitAttendance(account: SavedAccount, code: String, campus: CampusLocation): RepoResult<String> {
+        val cleanCode = AcademicAnalyzer.extractAttendanceCode(code)
+            ?: return RepoResult.Error("Mã điểm danh phải gồm đúng 4 chữ số.")
+        if (account.isDemo) {
+            return RepoResult.Success("Điểm danh mẫu thành công mã $cleanCode tại ${campus.shortName}! (Chế độ Demo)")
+        }
+        val resp = apiClient.submitAttendance(account.token, cleanCode, account.deviceUuid, campus) {
+            refreshToken(account)
+        }
+        if (!resp.ok) return RepoResult.Error(resp.errorMessage)
+        val msg = runCatching {
+            val obj = JSONObject(resp.body)
+            if (obj.has("statusCode")) {
+                val err = obj.optJSONObject("reasons")?.optString("message").orEmpty()
+                return RepoResult.Error(err.ifBlank { "Điểm danh thất bại." })
+            }
+            obj.optString("message").ifBlank { "Điểm danh thành công!" }
+        }.getOrDefault("Điểm danh thành công!")
+        return RepoResult.Success(msg)
+    }
+
+    suspend fun fetchPortalNotices(
+        categoryKey: String,
+        forceRefresh: Boolean = false,
+        customSource: vn.ehutech.pro.data.remote.PortalSource? = null,
+    ): List<PortalNotice> = portalClient.fetchNotices(categoryKey, forceRefresh, customSource)
+
+    suspend fun pingApi(): ApiHealthMetrics = apiClient.ping()
+
+    // ==================== Parsers ====================
+
+    private fun extractToken(json: JSONObject): String? {
+        val oldToken = json.optJSONObject("old_login_info")?.optString("token").orEmpty()
+        if (oldToken.isNotBlank()) return oldToken
+        val direct = json.optString("token").orEmpty()
+        return direct.ifBlank { null }
+    }
+
+    private fun parseTimetable(raw: String): List<ScheduleSession> = runCatching {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val subj = arr.optJSONObject(i) ?: continue
+                val code = subj.optString("ma_hp", "N/A")
+                val name = subj.optString("ten_hp", "Môn học")
+                val group = subj.optString("nhom_to", "")
+                val details = subj.optJSONArray("chi_tiet_tkb") ?: continue
+                for (j in 0 until details.length()) {
+                    val d = details.optJSONObject(j) ?: continue
+                    val dateStr = d.optString("ngay_hoc", "")
+                    if (dateStr.isBlank()) continue
+                    val thu = d.optInt("thu", 2)
+                    val startP = d.optInt("tiet_bd", 1)
+                    val numP = d.optInt("so_tiet", 3)
+                    add(
+                        ScheduleSession(
+                            subjectCode = code,
+                            subjectName = name,
+                            group = group,
+                            dateStr = dateStr,
+                            dayOfWeek = thu,
+                            startPeriod = startP,
+                            numPeriods = numP,
+                            startTime = AcademicAnalyzer.periodToStartTime(startP),
+                            endTime = AcademicAnalyzer.periodToEndTime(startP, numP),
+                            room = d.optString("phong_hoc", "—").ifBlank { "—" },
+                            lecturer = d.optString("ten_gv", d.optString("giang_vien", "")),
+                        ),
+                    )
+                }
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun parseExams(raw: String): List<ExamItem> = runCatching {
+        val arr = JSONArray(raw)
+        val today = LocalDate.now()
+        val isoFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        val vnFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
+        buildList {
+            for (i in 0 until arr.length()) {
+                val sem = arr.optJSONObject(i) ?: continue
+                val semKey = sem.optString("nam_hoc_hoc_ky")
+                val semName = sem.optString("nam_hoc_hoc_ky_name", semKey)
+                val list = sem.optJSONArray("lich_thi") ?: continue
+                for (j in 0 until list.length()) {
+                    val m = list.optJSONObject(j) ?: continue
+                    val iso = m.optString("ngay_thi", "")
+                    val parsedDate = runCatching { LocalDate.parse(iso, isoFmt) }.getOrNull()
+                    val vnDate = parsedDate?.format(vnFmt) ?: iso.ifBlank { "—" }
+                    val daysUntil = parsedDate?.let { ChronoUnit.DAYS.between(today, it) }
+                    val mins = m.optString("so_phut", "").let { if (it.isNotBlank() && it != "null") "$it phút" else "—" }
+                    add(
+                        ExamItem(
+                            semesterKey = semKey,
+                            semesterName = semName,
+                            subjectCode = m.optString("ma_hp", "—"),
+                            subjectName = m.optString("ten_hp", "—"),
+                            examDate = vnDate,
+                            isoDate = iso,
+                            examTime = m.optString("gio_thi", "—").ifBlank { "—" },
+                            room = m.optString("phong_thi", "—").ifBlank { "—" },
+                            format = m.optString("hinh_thuc_thi", "—").ifBlank { "—" },
+                            durationMinutes = mins,
+                            daysUntil = daysUntil,
+                        ),
+                    )
+                }
+            }
+        }.sortedBy { it.isoDate }
+    }.getOrDefault(emptyList())
+
+    private fun parseGrades(raw: String): List<SemesterGrades> = runCatching {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val sem = arr.optJSONObject(i) ?: continue
+                val key = sem.optString("nam_hoc_hoc_ky")
+                val name = sem.optString("nam_hoc_hoc_ky_name", key)
+                val tl = sem.optJSONObject("diem_tich_luy")
+                val details = sem.optJSONArray("diem_chi_tiet")
+                val courses = buildList {
+                    if (details != null) {
+                        for (j in 0 until details.length()) {
+                            val c = details.optJSONObject(j) ?: continue
+                            add(
+                                CourseGrade(
+                                    subjectCode = c.optString("ma_hp", "—"),
+                                    subjectName = c.optString("ten_hp", "—"),
+                                    credits = c.optString("stc", "0").toDoubleOrNull()?.toInt() ?: 0,
+                                    kt1 = c.optString("diem_kiem_tra_1", "").takeIf { it != "null" } ?: "",
+                                    kt2 = c.optString("diem_kiem_tra_2", "").takeIf { it != "null" } ?: "",
+                                    finalExam = c.optString("diem_thi", "").takeIf { it != "null" } ?: "",
+                                    score10 = c.optString("diem_he_10", "").replace(",", ".").toDoubleOrNull(),
+                                    score4 = c.optString("diem_he_4", "").replace(",", ".").toDoubleOrNull(),
+                                    letterGrade = c.optString("diem_chu", "—").takeIf { it != "null" && it.isNotBlank() } ?: "—",
+                                ),
+                            )
+                        }
+                    }
+                }.sortedBy { it.subjectName }
+
+                add(
+                    SemesterGrades(
+                        semesterKey = key,
+                        semesterName = name,
+                        semesterGpa4 = tl?.optString("diem_trung_binh_he_4")?.replace(",", ".")?.toDoubleOrNull(),
+                        cumulativeGpa4 = tl?.optString("diem_trung_binh_tich_luy_he_4")?.replace(",", ".")?.toDoubleOrNull(),
+                        earnedCredits = tl?.optString("so_tin_chi_dat")?.toDoubleOrNull()?.toInt() ?: 0,
+                        cumulativeCredits = tl?.optString("so_tin_chi_tich_luy")?.toDoubleOrNull()?.toInt() ?: 0,
+                        courses = courses,
+                    ),
+                )
+            }
+        }.sortedByDescending { it.semesterKey }
+    }.getOrDefault(emptyList())
+
+    private fun parseSemesters(raw: String): List<SemesterOption> = runCatching {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val code = o.optString("ma_hoc_ky")
+                val name = o.optString("ten_hoc_ky", code)
+                if (code.isNotBlank()) add(SemesterOption(code, name))
+            }
+        }.sortedByDescending { it.code }
+    }.getOrDefault(emptyList())
+
+    private fun parseCourseSections(raw: String, semesterCode: String): List<CourseSection> = runCatching {
+        val arr = JSONArray(raw)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val info = o.optJSONObject("json_thong_tin") ?: JSONObject()
+                val keyCheck = o.optString("key_check", o.optString("key_lop_hoc_phan", ""))
+                add(
+                    CourseSection(
+                        keyCheck = keyCheck,
+                        semesterCode = semesterCode,
+                        subjectCode = info.optString("ma_mon_hoc", "—"),
+                        subjectName = info.optString("ten_mon_hoc", "Học phần"),
+                        group = info.optString("nhom_to", ""),
+                        credits = info.optString("so_tin_chi", "—"),
+                        lecturer = info.optString("ten_giang_vien", "—"),
+                        room = info.optString("phong_hoc", "—"),
+                        scheduleText = info.optString("thoi_gian_hoc", ""),
+                    ),
+                )
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun parseAttendanceLogs(raw: String): List<AttendanceLogItem> = runCatching {
+        val root = JSONObject(raw)
+        val arr = root.optJSONArray("result") ?: return emptyList()
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val lt = o.optJSONObject("lich_trinh") ?: JSONObject()
+                val date = lt.optString("ngay_hoc", "—")
+                val tiet = lt.optString("tiet_hoc", lt.optString("ca_hoc", ""))
+                val statusRaw = o.optString("trang_thai", o.optString("status", ""))
+                val isPresent = statusRaw.contains("co_mat", true) || statusRaw.contains("có mặt", true) || o.optBoolean("da_diem_danh", false)
+                val isAbsent = statusRaw.contains("vang", true) || statusRaw.contains("vắng", true)
+                val label = when {
+                    isPresent -> "Có mặt"
+                    isAbsent -> "Vắng"
+                    statusRaw.isNotBlank() -> statusRaw
+                    else -> "Chưa điểm danh"
+                }
+                add(AttendanceLogItem(date, tiet, label, isPresent, isAbsent))
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    private fun parseClassStudents(raw: String): List<ClassStudent> = runCatching {
+        val root = JSONObject(raw)
+        val memberObj = root.optJSONObject("lop")?.optJSONObject("json_member") ?: return emptyList()
+        buildList {
+            val keys = memberObj.keys()
+            while (keys.hasNext()) {
+                val mssv = keys.next()
+                val info = memberObj.optJSONObject(mssv) ?: continue
+                add(
+                    ClassStudent(
+                        mssv = mssv,
+                        fullName = info.optString("ho_ten", ""),
+                        classCode = info.optString("lop", ""),
+                    ),
+                )
+            }
+        }.sortedBy { it.fullName.substringAfterLast(" ") }
+    }.getOrDefault(emptyList())
+
+    companion object {
+        private const val CACHE_TKB_MS = 60 * 60 * 1000L
+        private const val CACHE_LONG_MS = 12 * 60 * 60 * 1000L
+    }
+}

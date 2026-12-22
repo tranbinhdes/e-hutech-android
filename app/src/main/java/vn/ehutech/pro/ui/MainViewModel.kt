@@ -69,6 +69,7 @@ data class AppUiState(
     val attendanceFeedback: Pair<Boolean, String>? = null,
 
     val showStudentIdDialog: Boolean = false,
+    val inAppPortalUrl: String? = null,
 
     val noticeCategory: String = "daotao",
     val notices: List<PortalNotice> = emptyList(),
@@ -139,6 +140,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openStudentIdDialog(open: Boolean) {
         _uiState.update { it.copy(showStudentIdDialog = open) }
+    }
+
+    fun openInAppPortal(url: String?) {
+        _uiState.update { it.copy(inAppPortalUrl = url) }
     }
 
     fun openAddAccountDialog(open: Boolean) {

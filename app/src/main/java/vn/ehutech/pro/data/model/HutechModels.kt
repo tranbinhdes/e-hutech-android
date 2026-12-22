@@ -129,6 +129,8 @@ data class GpaAnalysis(
     val cumulativeGpa10: Double,
     val earnedCredits: Int,
     val totalCourses: Int,
+    val gradedCoursesCount: Int = 0,
+    val inProgressCourses: List<CourseGrade> = emptyList(),
     val classification: String,
     val scholarshipSummary: String,
     val semesters: List<SemesterGrades>,

@@ -80,11 +80,17 @@ class ReminderReceiver : BroadcastReceiver() {
 
         val client = HutechPortalClient()
         val seen = vault.getSeenNoticeUrls()
-        val mssv = vault.getActiveAccount()?.username.orEmpty()
+        val activeAcc = vault.getActiveAccount()
+        val mssv = activeAcc?.username.orEmpty()
+        val classCode = activeAcc?.classCode.orEmpty()
         val newlyDiscovered = mutableListOf<String>()
 
         for (cat in categories) {
-            val custom = if (cat == "faculty" && mssv.isNotBlank()) HutechPortalClient.facultySourceFor(mssv) else null
+            val custom = if (cat == "faculty" && mssv.isNotBlank()) {
+                HutechPortalClient.facultySourceFor(mssv, classCode)
+            } else {
+                null
+            }
             val items = client.fetchNotices(cat, forceRefresh = true, customSource = custom)
             if (items.isEmpty()) continue
 

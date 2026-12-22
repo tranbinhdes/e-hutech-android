@@ -158,7 +158,12 @@ fun AcademicsScreen(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
-                                        text = "Hệ 10: %.2f  •  %d tín chỉ  •  %d môn".format(gpa.cumulativeGpa10, gpa.earnedCredits, gpa.totalCourses),
+                                        text = "Hệ 10: %.2f • %d TC • %d đã có điểm%s".format(
+                                            gpa.cumulativeGpa10,
+                                            gpa.earnedCredits,
+                                            gpa.gradedCoursesCount,
+                                            if (gpa.inProgressCourses.isNotEmpty()) " • ${gpa.inProgressCourses.size} đang học" else "",
+                                        ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
@@ -337,7 +342,9 @@ fun AcademicsScreen(
                     }
 
                     items(activeSem.courses) { course ->
+                        val graded = AcademicAnalyzer.isCourseGraded(course)
                         val gradeColor = when {
+                            !graded -> MaterialTheme.colorScheme.onSurfaceVariant
                             (course.score4 ?: 0.0) >= 3.5 -> HutechColors.Emerald
                             (course.score4 ?: 0.0) >= 2.5 -> HutechColors.Sky
                             (course.score4 ?: 0.0) >= 2.0 -> HutechColors.Amber
@@ -363,12 +370,13 @@ fun AcademicsScreen(
                                     )
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    StatusPill(course.letterGrade, gradeColor)
+                                    StatusPill(if (graded) course.letterGrade else "Đang học", gradeColor)
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = "${course.score10 ?: "—"} / ${course.score4 ?: "—"}",
+                                        text = if (graded) "${course.score10 ?: "—"} / ${course.score4 ?: "—"}" else "Chưa có điểm",
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
+                                        color = if (graded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }

@@ -20,9 +20,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,9 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,9 +47,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import vn.ehutech.pro.data.model.HutechCampuses
-import vn.ehutech.pro.domain.AcademicAnalyzer
 import vn.ehutech.pro.ui.theme.HutechColors
 
+/**
+ * Điểm danh QR-First: Quét mã QR bằng Camera là thao tác chính.
+ * Nhập mã 4 số thủ công là tùy chọn dự phòng khi không quét được.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttendanceBottomSheet(
@@ -57,10 +61,11 @@ fun AttendanceBottomSheet(
     feedback: Pair<Boolean, String>?,
     onSelectCampus: (String) -> Unit,
     onSubmitCode: (String) -> Unit,
+    onScanQrCamera: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var showManualKeypad by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
-    var qrInput by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -85,7 +90,7 @@ fun AttendanceBottomSheet(
                 }
             }
 
-            // Campus Selector Chips
+            // Chọn cơ sở GPS
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
@@ -121,43 +126,19 @@ fun AttendanceBottomSheet(
                 }
             }
 
-            // 4-Digit Visual Code Boxes
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            // Thao tác chính: Quét mã QR bằng Camera
+            Button(
+                onClick = onScanQrCamera,
+                enabled = !isSubmitting,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth().height(56.dp),
             ) {
-                for (i in 0 until 4) {
-                    val ch = code.getOrNull(i)?.toString() ?: ""
-                    val filled = ch.isNotEmpty()
-                    Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .then(
-                                Modifier.padding(0.dp),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(58.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (filled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            border = BorderStroke(
-                                width = if (filled) 2.dp else 1.dp,
-                                color = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                            ),
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = if (filled) ch else "•",
-                                    fontSize = 26.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = if (filled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
+                if (isSubmitting && !showManualKeypad) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp, color = Color.White)
+                } else {
+                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text("Quét mã QR", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 }
             }
 
@@ -185,52 +166,95 @@ fun AttendanceBottomSheet(
                 }
             }
 
-            // Custom Tactile Numeric Keypad
-            val rows = listOf(
-                listOf("1", "2", "3"),
-                listOf("4", "5", "6"),
-                listOf("7", "8", "9"),
-                listOf("C", "0", "DEL"),
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                rows.forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        row.forEach { key ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(enabled = !isSubmitting) {
-                                        when (key) {
-                                            "C" -> code = ""
-                                            "DEL" -> if (code.isNotEmpty()) code = code.dropLast(1)
-                                            else -> {
-                                                if (code.length < 4) {
-                                                    code += key
-                                                    if (code.length == 4) {
-                                                        onSubmitCode(code)
+            // Tùy chọn dự phòng: Nhập mã 4 số khi không quét được
+            TextButton(
+                onClick = { showManualKeypad = !showManualKeypad },
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Icon(Icons.Rounded.Dialpad, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    text = if (showManualKeypad) "Ẩn bàn phím nhập số" else "Không quét được? Nhập mã 4 số",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                )
+            }
+
+            if (showManualKeypad) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                ) {
+                    for (i in 0 until 4) {
+                        val ch = code.getOrNull(i)?.toString() ?: ""
+                        val filled = ch.isNotEmpty()
+                        Surface(
+                            modifier = Modifier.size(54.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (filled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                width = if (filled) 2.dp else 1.dp,
+                                color = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            ),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = if (filled) ch else "•",
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (filled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val rows = listOf(
+                    listOf("1", "2", "3"),
+                    listOf("4", "5", "6"),
+                    listOf("7", "8", "9"),
+                    listOf("C", "0", "DEL"),
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            row.forEach { key ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable(enabled = !isSubmitting) {
+                                            when (key) {
+                                                "C" -> code = ""
+                                                "DEL" -> if (code.isNotEmpty()) code = code.dropLast(1)
+                                                else -> {
+                                                    if (code.length < 4) {
+                                                        code += key
+                                                        if (code.length == 4) {
+                                                            onSubmitCode(code)
+                                                        }
                                                     }
                                                 }
                                             }
+                                        },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        if (key == "DEL") {
+                                            Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Xóa", modifier = Modifier.size(20.dp))
+                                        } else {
+                                            Text(
+                                                text = key,
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (key == "C") HutechColors.Crimson else MaterialTheme.colorScheme.onSurface,
+                                            )
                                         }
-                                    },
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (key == "DEL") {
-                                        Icon(Icons.AutoMirrored.Rounded.Backspace, contentDescription = "Xóa", modifier = Modifier.size(20.dp))
-                                    } else {
-                                        Text(
-                                            text = key,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (key == "C") HutechColors.Crimson else MaterialTheme.colorScheme.onSurface,
-                                        )
                                     }
                                 }
                             }
@@ -238,42 +262,6 @@ fun AttendanceBottomSheet(
                     }
                 }
             }
-
-            // Dán chuỗi QR / URL chứa mã 4 số
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = qrInput,
-                    onValueChange = { qrInput = it },
-                    placeholder = { Text("Dán nội dung QR chứa mã 4 số...", fontSize = 12.sp) },
-                    leadingIcon = { Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
-                )
-                Button(
-                    onClick = {
-                        val extracted = AcademicAnalyzer.extractAttendanceCode(qrInput)
-                        if (extracted != null) {
-                            code = extracted
-                            onSubmitCode(extracted)
-                        }
-                    },
-                    enabled = !isSubmitting && qrInput.isNotBlank(),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.height(54.dp),
-                ) {
-                    if (isSubmitting) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.White)
-                    } else {
-                        Text("Gửi", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-            Spacer(Modifier.height(4.dp))
         }
     }
 }

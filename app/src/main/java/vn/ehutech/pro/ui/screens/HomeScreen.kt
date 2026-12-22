@@ -20,17 +20,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
@@ -131,7 +129,7 @@ fun HomeScreen(
             QuickUtilityItem("TKB Tuần", "Xuất .ics", Icons.Rounded.CalendarMonth, HutechColors.Sky) { onOpenSchedule(ScheduleSubTab.TIMETABLE) },
             QuickUtilityItem("Bảng điểm", "Xuất Excel", Icons.Rounded.School, HutechColors.Emerald) { onOpenAcademics(AcademicsSubTab.GRADES) },
             QuickUtilityItem("GPA What-If", "ROI cải thiện", Icons.Rounded.AutoGraph, HutechColors.GoldDark) { onOpenAcademics(AcademicsSubTab.GPA) },
-            QuickUtilityItem("Lịch thi", "Đếm ngược", Icons.Rounded.EventNote, HutechColors.Crimson) { onOpenSchedule(ScheduleSubTab.EXAMS) },
+            QuickUtilityItem("Lịch thi", "Đếm ngược", Icons.AutoMirrored.Rounded.EventNote, HutechColors.Crimson) { onOpenSchedule(ScheduleSubTab.EXAMS) },
             QuickUtilityItem("Học phần", "DS lớp & ĐD", Icons.Rounded.Groups, Color(0xFF06B6D4)) { onOpenAcademics(AcademicsSubTab.COURSES) },
             QuickUtilityItem("Thông báo", "Web HUTECH", Icons.Rounded.Campaign, HutechColors.Amber) { onOpenUtilities(UtilitiesSubTab.NOTICES) },
             QuickUtilityItem("SV5T & ĐRL", "Ước tính điểm", Icons.Rounded.EmojiEvents, Color(0xFF22C55E)) { onOpenUtilities(UtilitiesSubTab.SV5T) },
@@ -165,9 +163,6 @@ fun HomeScreen(
                         )
                         if (account.isDemo) {
                             StatusPill("DEMO", HutechColors.GoldDark)
-                        } else {
-                            val pingLabel = if (state.healthMetrics.reachable) "${state.healthMetrics.latencyMs}ms" else "Offline"
-                            StatusPill(pingLabel, if (state.healthMetrics.reachable) HutechColors.Emerald else HutechColors.Amber)
                         }
                     }
                     Text(
@@ -368,7 +363,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Lịch thi 14 ngày", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Icon(Icons.Rounded.EventNote, contentDescription = null, tint = HutechColors.Crimson, modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Rounded.EventNote, contentDescription = null, tint = HutechColors.Crimson, modifier = Modifier.size(18.dp))
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
@@ -455,84 +450,7 @@ fun HomeScreen(
             }
         }
 
-        // 5. Card Nhắc Lịch Thông Minh & Cơ Sở Mặc Định
-        item {
-            BentoCard(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(HutechColors.GoldDark.copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = HutechColors.GoldDark, modifier = Modifier.size(20.dp))
-                        }
-                        Column {
-                            Text("Nhắc lịch & Bản tin 06:00", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                text = "Nhắc trước ${state.reminderSettings.minutesBefore} phút • ${campus.shortName}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Switch(
-                        checked = state.reminderSettings.enabled,
-                        onCheckedChange = onToggleReminder,
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    listOf(15, 30, 60).forEach { mins ->
-                        val active = state.reminderSettings.minutesBefore == mins
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onSelectReminderMinutes(mins) },
-                        ) {
-                            Text(
-                                text = "${mins}p trước",
-                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onOpenUtilities(UtilitiesSubTab.SYSTEM) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                    ) {
-                        Icon(Icons.Rounded.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(2.dp))
-                        Text("Đổi cơ sở", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-        }
-
-        // 6. Lịch học hôm nay (Timeline nhanh)
+        // 5. Lịch học hôm nay (Timeline nhanh)
         if (todaySessions.isNotEmpty()) {
             item {
                 SectionHeader(

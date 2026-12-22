@@ -134,7 +134,16 @@ class HutechPortalClient {
             PortalSource("totnghiep", "Tốt nghiệp", "https://www.hutech.edu.vn/daotao/thong-tin-tot-nghiep", "/daotao/"),
         )
 
-        fun facultySourceFor(mssv: String): PortalSource {
+        fun facultySourceFor(mssv: String, classCode: String = ""): PortalSource {
+            val parsed = vn.ehutech.pro.domain.AcademicAnalyzer.parseHutechClassCode(classCode)
+            if (parsed != null && parsed.facultySlug.isNotBlank()) {
+                return PortalSource(
+                    key = "faculty",
+                    name = parsed.facultyName,
+                    url = "https://www.hutech.edu.vn/${parsed.facultySlug}",
+                    pathFilter = "/${parsed.facultySlug}/",
+                )
+            }
             val clean = mssv.trim()
             val code4 = if (clean.length >= 6) clean.substring(2, 6) else ""
             val code3 = if (clean.length >= 5) clean.substring(2, 5) else ""

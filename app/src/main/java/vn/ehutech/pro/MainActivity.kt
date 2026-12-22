@@ -60,6 +60,15 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission(),
     ) { /* Người dùng có thể thay đổi lại bất cứ lúc nào trong Cài đặt */ }
 
+    private val qrScanLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val raw = result.data?.getStringExtra(QrScannerActivity.EXTRA_QR_RESULT).orEmpty()
+        if (raw.isNotBlank()) {
+            viewModel.submitAttendance(raw)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -143,7 +152,6 @@ class MainActivity : ComponentActivity() {
                                     onSwitchAccount = { viewModel.switchAccount(it) },
                                     onLogoutAccount = { viewModel.logoutAccount(it) },
                                     onOpenAddAccount = { viewModel.openAddAccountDialog(true) },
-                                    onPingApi = { viewModel.pingApi() },
                                     onUpdateReminderSettings = { viewModel.updateReminderSettings(it) },
                                     onSendTestNotification = { viewModel.sendTestNotification() },
                                     onCheckGitHubUpdate = { viewModel.checkGitHubUpdate() },
@@ -173,6 +181,7 @@ class MainActivity : ComponentActivity() {
                             feedback = state.attendanceFeedback,
                             onSelectCampus = { viewModel.setPreferredCampus(it) },
                             onSubmitCode = { viewModel.submitAttendance(it) },
+                            onScanQrCamera = { startAttendanceQrScan() },
                             onDismiss = { viewModel.openAttendanceSheet(false) },
                         )
                     }
@@ -209,6 +218,14 @@ class MainActivity : ComponentActivity() {
             if (!granted) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
+        }
+    }
+
+    private fun startAttendanceQrScan() {
+        runCatching {
+            qrScanLauncher.launch(Intent(this, QrScannerActivity::class.java))
+        }.onFailure { err ->
+            Toast.makeText(this, "Không mở được camera: ${err.message}", Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -12,8 +12,8 @@ class AcademicAnalyzerTest {
     @Test
     fun analyzeGrades_computesGpaAndRetakeRoi() {
         val analysis = AcademicAnalyzer.analyzeGrades(DemoDataProvider.demoGrades())
-        assertTrue(analysis.cumulativeGpa4 > 3.0)
-        assertTrue(analysis.earnedCredits >= 60)
+        assertEquals(3.44, analysis.cumulativeGpa4, 0.01)
+        assertEquals(86, analysis.earnedCredits)
         assertEquals("Giỏi", analysis.classification)
         assertTrue(analysis.lowCourses.isNotEmpty())
         assertTrue(analysis.retakeRoi.isNotEmpty())
@@ -71,5 +71,47 @@ class AcademicAnalyzerTest {
         assertFalse(defaults.ctsvScholarshipNews)
         assertFalse(defaults.activitiesSv5tNews)
         assertFalse(defaults.graduationNews)
+    }
+
+    @Test
+    fun parseHutechClassCode_detectsVjitVkitAndCntt() {
+        val vjit = AcademicAnalyzer.parseHutechClassCode("25DTHJA1")
+        assertEquals("vjit", vjit?.facultySlug)
+        assertTrue(vjit?.facultyName?.contains("Việt - Nhật") == true)
+
+        val vkit = AcademicAnalyzer.parseHutechClassCode("25DTHKA1")
+        assertEquals("vkit", vkit?.facultySlug)
+
+        val cntt = AcademicAnalyzer.parseHutechClassCode("25DTHA1")
+        assertEquals("khoacntt", cntt?.facultySlug)
+    }
+
+    @Test
+    fun inProgressCourses_areExcludedFromLowAndRetakeEvaluations() {
+        val ungraded = vn.ehutech.pro.data.model.CourseGrade(
+            subjectCode = "CMP9999",
+            subjectName = "Môn đang học chưa thi",
+            credits = 3,
+            kt1 = "8.0",
+            kt2 = "",
+            finalExam = "",
+            score10 = 0.0,
+            score4 = 0.0,
+            letterGrade = "—",
+        )
+        assertFalse(AcademicAnalyzer.isCourseGraded(ungraded))
+        val sem = vn.ehutech.pro.data.model.SemesterGrades(
+            semesterKey = "20252",
+            semesterName = "HK2",
+            semesterGpa4 = null,
+            cumulativeGpa4 = null,
+            earnedCredits = 0,
+            cumulativeCredits = 0,
+            courses = listOf(ungraded),
+        )
+        val analysis = AcademicAnalyzer.analyzeGrades(listOf(sem))
+        assertEquals(1, analysis.inProgressCourses.size)
+        assertEquals(0, analysis.lowCourses.size)
+        assertEquals(0, analysis.retakeRoi.size)
     }
 }

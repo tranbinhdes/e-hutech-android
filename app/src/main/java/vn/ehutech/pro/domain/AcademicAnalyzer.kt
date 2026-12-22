@@ -84,24 +84,46 @@ object AcademicAnalyzer {
             "Nên ưu tiên kéo GPA lên >= 2.5 để mở khóa các suất Học bổng Doanh nghiệp & SV5T."
     }
 
+    private val validLetterGrades = setOf("A+", "A", "B+", "B", "C+", "C", "D+", "D", "F")
+
+    /** Phân biệt môn đã học xong/có điểm thật với môn đang học hoặc chưa có điểm thi. */
+    fun isCourseGraded(c: CourseGrade): Boolean {
+        val letter = c.letterGrade.trim().uppercase()
+        if (letter in validLetterGrades) return true
+        val exam = c.finalExam.trim()
+        if (exam.isNotBlank() && exam !in setOf("—", "-", "N/A", "null") && (c.score10 != null || c.score4 != null)) {
+            return true
+        }
+        if ((c.score10 ?: 0.0) > 0.0 && (c.score4 ?: 0.0) > 0.0) return true
+        return false
+    }
+
     fun analyzeGrades(semesters: List<SemesterGrades>): GpaAnalysis {
         var weighted4 = 0.0
         var weighted10 = 0.0
         var credits4 = 0
         var credits10 = 0
         var totalCourses = 0
+        var gradedCourses = 0
         var latestCumGpa4: Double? = null
         var latestCumCredits: Int? = null
 
+        val inProgressCourses = mutableListOf<CourseGrade>()
         val lowCourses = mutableListOf<CourseGrade>()
         val retakeCandidates = mutableListOf<CourseGrade>()
 
         semesters.forEach { sem ->
-            if ((sem.cumulativeGpa4 ?: 0.0) > 0.0) latestCumGpa4 = sem.cumulativeGpa4
-            if (sem.cumulativeCredits > 0) latestCumCredits = sem.cumulativeCredits
+            // semesters đã sắp xếp mới nhất -> cũ nhất, chỉ lấy học kỳ mới nhất có số liệu tích lũy
+            if (latestCumGpa4 == null && (sem.cumulativeGpa4 ?: 0.0) > 0.0) latestCumGpa4 = sem.cumulativeGpa4
+            if (latestCumCredits == null && sem.cumulativeCredits > 0) latestCumCredits = sem.cumulativeCredits
 
             sem.courses.forEach { c ->
                 totalCourses++
+                if (!isCourseGraded(c)) {
+                    inProgressCourses.add(c)
+                    return@forEach
+                }
+                gradedCourses++
                 val stc = c.credits
                 if (stc > 0 && c.score4 != null) {
                     weighted4 += c.score4 * stc
@@ -143,6 +165,8 @@ object AcademicAnalyzer {
             cumulativeGpa10 = calcGpa10,
             earnedCredits = finalCredits,
             totalCourses = totalCourses,
+            gradedCoursesCount = gradedCourses,
+            inProgressCourses = inProgressCourses,
             classification = classifyGpa4(finalGpa4),
             scholarshipSummary = assessScholarship(finalGpa4, lowCourses.size),
             semesters = semesters,
@@ -221,6 +245,164 @@ object AcademicAnalyzer {
         )
     }
 
+    data class ParsedClassInfo(
+        val classCode: String,
+        val cohort: String,
+        val majorName: String,
+        val facultySlug: String,
+        val facultyName: String,
+    )
+
+    private val facultyNames = mapOf(
+        "khoacntt" to "Khoa Công nghệ thông tin",
+        "khoahttt" to "Khoa Hệ thống thông tin quản lý",
+        "khoaqtkd" to "Khoa Quản trị kinh doanh",
+        "khoakt" to "Khoa Tài chính - Thương mại",
+        "khoamkt" to "Khoa Marketing - Kinh doanh quốc tế",
+        "khoaluat" to "Khoa Luật",
+        "khoaqtnhks" to "Khoa QT Du lịch - Nhà hàng - Khách sạn",
+        "tienganh" to "Khoa Tiếng Anh",
+        "khoanhatban" to "Khoa Nhật Bản học",
+        "khoahqh" to "Khoa Hàn Quốc học",
+        "khoatqh" to "Khoa Trung Quốc học",
+        "truyenthongthietke" to "Khoa Truyền thông và Thiết kế",
+        "khoakhxhqhcc" to "Khoa KHXH và Quan hệ Công chúng",
+        "khoaxd" to "Khoa Kiến trúc - Xây dựng",
+        "vienkythuat" to "Trường Kỹ thuật HUTECH",
+        "khoacnshtpmt" to "Khoa Thẩm mỹ và Khoa học sự sống",
+        "khoaduoc" to "Khoa Dược",
+        "khoadieuduong" to "Khoa Điều dưỡng - Kỹ thuật y học",
+        "khoathuy" to "Khoa Thú y",
+        "vjit" to "Viện Công Nghệ Việt - Nhật (VJIT)",
+        "vkit" to "Viện Công Nghệ Việt - Hàn (VKIT)",
+        "quocte" to "Viện Đào Tạo Quốc tế",
+        "vienannt" to "Viện Văn hóa - Nghệ thuật - Thể thao",
+        "sdh" to "Viện Đào tạo Sau Đại học",
+    )
+
+    private val classMajorRules = listOf(
+        Triple("VJIT", "Chương trình Việt - Nhật", "vjit"),
+        Triple("VJ", "Chương trình Việt - Nhật", "vjit"),
+        Triple("VKIT", "Chương trình Việt - Hàn", "vkit"),
+        Triple("VK", "Chương trình Việt - Hàn", "vkit"),
+        Triple("KTPM", "Kỹ thuật phần mềm", "khoacntt"),
+        Triple("CNTT", "Công nghệ thông tin", "khoacntt"),
+        Triple("ATTT", "An toàn thông tin", "khoacntt"),
+        Triple("ATT", "An toàn thông tin", "khoacntt"),
+        Triple("KHMT", "Khoa học máy tính", "khoacntt"),
+        Triple("TTNT", "Trí tuệ nhân tạo", "khoacntt"),
+        Triple("KHDL", "Khoa học dữ liệu", "khoacntt"),
+        Triple("HTTT", "Hệ thống thông tin quản lý", "khoahttt"),
+        Triple("TMDT", "Thương mại điện tử", "khoahttt"),
+        Triple("HT", "Hệ thống thông tin quản lý", "khoahttt"),
+        Triple("TH", "Công nghệ thông tin", "khoacntt"),
+        Triple("AI", "Trí tuệ nhân tạo", "khoacntt"),
+        Triple("QTNL", "Quản trị nhân lực", "khoaqtkd"),
+        Triple("QTKD", "Quản trị kinh doanh", "khoaqtkd"),
+        Triple("LOG", "Logistics & Chuỗi cung ứng", "khoaqtkd"),
+        Triple("KDQT", "Kinh doanh quốc tế", "khoamkt"),
+        Triple("MKT", "Marketing", "khoamkt"),
+        Triple("DMK", "Digital Marketing", "khoamkt"),
+        Triple("MK", "Marketing", "khoamkt"),
+        Triple("TCNH", "Tài chính - Ngân hàng", "khoakt"),
+        Triple("FINT", "Công nghệ tài chính (Fintech)", "khoakt"),
+        Triple("KTO", "Kế toán", "khoakt"),
+        Triple("TC", "Tài chính - Ngân hàng", "khoakt"),
+        Triple("KT", "Kế toán - Tài chính", "khoakt"),
+        Triple("QTDL", "Quản trị dịch vụ du lịch", "khoaqtnhks"),
+        Triple("QTKS", "Quản trị khách sạn", "khoaqtnhks"),
+        Triple("QTNH", "Quản trị nhà hàng", "khoaqtnhks"),
+        Triple("DL", "Du lịch & Lữ hành", "khoaqtnhks"),
+        Triple("KS", "Quản trị khách sạn", "khoaqtnhks"),
+        Triple("QT", "Quản trị kinh doanh", "khoaqtkd"),
+        Triple("LKT", "Luật kinh tế", "khoaluat"),
+        Triple("LQT", "Luật quốc tế", "khoaluat"),
+        Triple("LU", "Luật", "khoaluat"),
+        Triple("NNA", "Ngôn ngữ Anh", "tienganh"),
+        Triple("NA", "Ngôn ngữ Anh", "tienganh"),
+        Triple("NNB", "Ngôn ngữ Nhật", "khoanhatban"),
+        Triple("NB", "Ngôn ngữ Nhật", "khoanhatban"),
+        Triple("NHQ", "Ngôn ngữ Hàn Quốc", "khoahqh"),
+        Triple("HQ", "Ngôn ngữ Hàn Quốc", "khoahqh"),
+        Triple("NTQ", "Ngôn ngữ Trung Quốc", "khoatqh"),
+        Triple("TQ", "Ngôn ngữ Trung Quốc", "khoatqh"),
+        Triple("QHCC", "Quan hệ công chúng", "khoakhxhqhcc"),
+        Triple("TLH", "Tâm lý học", "khoakhxhqhcc"),
+        Triple("TTD", "Truyền thông đa phương tiện", "truyenthongthietke"),
+        Triple("TKD", "Thiết kế đồ họa", "truyenthongthietke"),
+        Triple("TKT", "Thiết kế thời trang", "truyenthongthietke"),
+        Triple("TKN", "Thiết kế nội thất", "truyenthongthietke"),
+        Triple("TT", "Truyền thông đa phương tiện", "truyenthongthietke"),
+        Triple("DH", "Thiết kế đồ họa", "truyenthongthietke"),
+        Triple("TK", "Thiết kế", "truyenthongthietke"),
+        Triple("KTR", "Kiến trúc", "khoaxd"),
+        Triple("XD", "Kỹ thuật xây dựng", "khoaxd"),
+        Triple("CDT", "Kỹ thuật cơ điện tử", "vienkythuat"),
+        Triple("DDT", "Kỹ thuật điện - điện tử", "vienkythuat"),
+        Triple("OT", "Công nghệ kỹ thuật ô tô", "vienkythuat"),
+        Triple("CK", "Kỹ thuật cơ khí", "vienkythuat"),
+        Triple("DT", "Điện tử - Viễn thông", "vienkythuat"),
+        Triple("TD", "Điều khiển & Tự động hóa", "vienkythuat"),
+        Triple("RB", "Kỹ thuật robot", "vienkythuat"),
+        Triple("CNSH", "Công nghệ sinh học", "khoacnshtpmt"),
+        Triple("CNTP", "Công nghệ thực phẩm", "khoacnshtpmt"),
+        Triple("DUOC", "Dược học", "khoaduoc"),
+        Triple("DU", "Dược học", "khoaduoc"),
+        Triple("DIEU", "Điều dưỡng", "khoadieuduong"),
+        Triple("DD", "Điều dưỡng", "khoadieuduong"),
+        Triple("THUY", "Thú y", "khoathuy"),
+        Triple("TY", "Thú y", "khoathuy"),
+        Triple("AN", "Thanh nhạc / Nghệ thuật", "vienannt"),
+    )
+
+    private val programCodes = mapOf(
+        'D' to "Đại học chính quy",
+        'C' to "Cao đẳng chính quy",
+        'L' to "Đại học liên thông",
+        'V' to "Văn bằng 2",
+        'M' to "Sau đại học (Thạc sĩ)",
+        'S' to "Sau đại học",
+        'Q' to "Chương trình Quốc tế",
+    )
+
+    /** Giải mã mã lớp HUTECH (vd: 25DTHJA1 -> VJIT, 25DTHKA1 -> VKIT, 25DTHA1 -> Khoa CNTT). */
+    fun parseHutechClassCode(classCode: String?): ParsedClassInfo? {
+        if (classCode.isNullOrBlank()) return null
+        val clean = classCode.replace(Regex("[^A-Za-z0-9]"), "").uppercase()
+        val match = Regex("""^(\d{2})([A-Z])([A-Z]{2,8})(\d{1,3})$""").find(clean) ?: return null
+        val yy = match.groupValues[1].toIntOrNull() ?: return null
+        val progCh = match.groupValues[2].first()
+        val letters = match.groupValues[3]
+        val cohort = if (yy in 15..35) "Khóa 20$yy • ${programCodes[progCh] ?: "Đại học"}" else ""
+
+        if (progCh == 'Q') {
+            return ParsedClassInfo(clean, cohort, "Chương trình Quốc tế", "quocte", facultyNames["quocte"]!!)
+        }
+        // 1. Khớp chính xác mã ngành
+        for ((prefix, major, slug) in classMajorRules) {
+            if (letters == prefix) {
+                return ParsedClassInfo(clean, cohort, major, slug, facultyNames[slug] ?: "")
+            }
+        }
+        // 2. Khớp mã ngành + hậu tố Viện đặc thù (J = VJIT Việt - Nhật, K = VKIT Việt - Hàn)
+        for ((prefix, major, slug) in classMajorRules) {
+            if (slug in setOf("vjit", "vkit") || !letters.startsWith(prefix)) continue
+            val rem = letters.removePrefix(prefix)
+            if (rem.length in 1..2 && (rem[0] == 'J' || rem[0] == 'K')) {
+                val instSlug = if (rem[0] == 'J') "vjit" else "vkit"
+                val instLabel = if (rem[0] == 'J') "Việt - Nhật" else "Việt - Hàn"
+                return ParsedClassInfo(clean, cohort, "$major ($instLabel)", instSlug, facultyNames[instSlug]!!)
+            }
+        }
+        // 3. Khớp mã ngành + 1 ký tự nhóm lớp (vd: 25DTHA1 -> TH + A)
+        for ((prefix, major, slug) in classMajorRules) {
+            if (letters.startsWith(prefix) && letters.length <= prefix.length + 1) {
+                return ParsedClassInfo(clean, cohort, major, slug, facultyNames[slug] ?: "")
+            }
+        }
+        return null
+    }
+
     fun inferCohortFromMssv(mssv: String): String {
         val clean = mssv.trim()
         if (clean.length >= 2 && clean.take(2).all { it.isDigit() }) {
@@ -244,8 +426,8 @@ object AcademicAnalyzer {
             code in setOf("8022", "1122") || code3 == "822" -> "Khoa Tiếng Anh"
             code in setOf("8029", "1129") || code3 == "829" -> "Khoa Truyền thông & Thiết kế"
             code in setOf("8008", "1108") || code3 == "808" -> "Trường Kỹ thuật HUTECH"
-            code == "8080" || code3 == "880" -> "Viện Công nghệ Việt - Nhật (VJIT)"
-            code == "8081" || code3 == "881" -> "Viện Công nghệ Việt - Hàn (VKIT)"
+            code == "8080" || code3 == "880" -> "Viện Công Nghệ Việt - Nhật (VJIT)"
+            code == "8081" || code3 == "881" -> "Viện Công Nghệ Việt - Hàn (VKIT)"
             else -> "Đại học Công nghệ TP.HCM (HUTECH)"
         }
     }

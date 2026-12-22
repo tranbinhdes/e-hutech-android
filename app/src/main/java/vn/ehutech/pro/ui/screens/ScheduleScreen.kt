@@ -19,10 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -271,7 +271,7 @@ fun ScheduleScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(Icons.Rounded.EventNote, contentDescription = null, tint = badgeColor, modifier = Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.EventNote, contentDescription = null, tint = badgeColor, modifier = Modifier.size(18.dp))
                                 Text("${exam.examDate} • ${exam.examTime}", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = badgeColor)
                             }
                             StatusPill(badgeText, badgeColor)

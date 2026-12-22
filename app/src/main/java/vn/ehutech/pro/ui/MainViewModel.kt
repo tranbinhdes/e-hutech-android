@@ -161,6 +161,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             accounts = vault.getAccounts(),
                             showAddAccountDialog = false,
                             selectedTab = MainTab.HOME,
+                            schedule = emptyList(),
+                            exams = emptyList(),
+                            grades = emptyList(),
+                            gpaAnalysis = null,
+                            semesters = emptyList(),
+                            selectedSemesterCode = null,
+                            courseSections = emptyList(),
+                            selectedSection = null,
                             bannerMessage = "Đăng nhập thành công: ${res.data.fullName}",
                         )
                     }
@@ -195,6 +203,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 activeAccount = active,
                 accounts = vault.getAccounts(),
+                schedule = emptyList(),
+                exams = emptyList(),
+                grades = emptyList(),
+                gpaAnalysis = null,
+                semesters = emptyList(),
+                selectedSemesterCode = null,
+                courseSections = emptyList(),
                 selectedSection = null,
                 bannerMessage = active?.let { a -> "Đã chuyển sang ${a.fullName} (${a.username})" },
             )
@@ -209,10 +224,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 activeAccount = active,
                 accounts = vault.getAccounts(),
-                schedule = if (active == null) emptyList() else it.schedule,
-                exams = if (active == null) emptyList() else it.exams,
-                grades = if (active == null) emptyList() else it.grades,
-                gpaAnalysis = if (active == null) null else it.gpaAnalysis,
+                schedule = emptyList(),
+                exams = emptyList(),
+                grades = emptyList(),
+                gpaAnalysis = null,
+                semesters = emptyList(),
+                selectedSemesterCode = null,
+                courseSections = emptyList(),
+                selectedSection = null,
             )
         }
         if (active != null) refreshAllData(force = false)
@@ -264,7 +283,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(selectedSemesterCode = semesterCode, selectedSection = null) }
             when (val res = repo.fetchCourseSections(account, semesterCode)) {
-                is RepoResult.Success -> _uiState.update { it.copy(courseSections = res.data) }
+                is RepoResult.Success -> {
+                    _uiState.update { it.copy(courseSections = res.data) }
+                    if (!account.isDemo && res.data.isNotEmpty()) {
+                        val enriched = repo.enrichAccountFromClassRoster(account, res.data)
+                        if (enriched != account) {
+                            _uiState.update {
+                                it.copy(
+                                    activeAccount = enriched,
+                                    accounts = vault.getAccounts(),
+                                )
+                            }
+                        }
+                    }
+                }
                 is RepoResult.Error -> _uiState.update { it.copy(bannerMessage = res.message) }
             }
         }
@@ -314,9 +346,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadNotices(categoryKey: String, force: Boolean = false) {
         viewModelScope.launch {
             _uiState.update { it.copy(noticeCategory = categoryKey, isLoadingNotices = true) }
-            val mssv = _uiState.value.activeAccount?.username.orEmpty()
+            val acc = _uiState.value.activeAccount
+            val mssv = acc?.username.orEmpty()
+            val classCode = acc?.classCode.orEmpty()
             val custom = if (categoryKey == "faculty" && mssv.isNotBlank()) {
-                vn.ehutech.pro.data.remote.HutechPortalClient.facultySourceFor(mssv)
+                vn.ehutech.pro.data.remote.HutechPortalClient.facultySourceFor(mssv, classCode)
             } else {
                 null
             }
@@ -347,10 +381,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(sv5tEvidences = vault.getSv5tEvidences()) }
     }
 
+    /** Ping ngầm dưới nền; nếu mạng yếu/gián đoạn tự động quét lại ngầm tối đa 3 lần. */
     fun pingApi() {
         viewModelScope.launch {
-            val metrics = repo.pingApi()
-            _uiState.update { it.copy(healthMetrics = metrics) }
+            for (attempt in 1..3) {
+                val metrics = repo.pingApi()
+                _uiState.update { it.copy(healthMetrics = metrics) }
+                if (metrics.reachable && metrics.latencyMs < 1500L) break
+                kotlinx.coroutines.delay(2500L * attempt)
+            }
         }
     }
 

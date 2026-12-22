@@ -73,7 +73,6 @@ fun UtilitiesScreen(
     onSwitchAccount: (String) -> Unit,
     onLogoutAccount: (String) -> Unit,
     onOpenAddAccount: () -> Unit,
-    onPingApi: () -> Unit,
     onUpdateReminderSettings: (vn.ehutech.pro.data.model.ReminderSettings) -> Unit,
     onSendTestNotification: () -> Unit,
     onCheckGitHubUpdate: () -> Unit,
@@ -124,11 +123,13 @@ fun UtilitiesScreen(
         when (state.utilitiesSubTab) {
             UtilitiesSubTab.NOTICES -> {
                 item {
-                    val mssv = state.activeAccount?.username.orEmpty()
-                    val allSources = remember(mssv) {
+                    val acc = state.activeAccount
+                    val mssv = acc?.username.orEmpty()
+                    val classCode = acc?.classCode.orEmpty()
+                    val allSources = remember(mssv, classCode) {
                         val list = HutechPortalClient.SOURCES.toMutableList()
                         if (mssv.isNotBlank()) {
-                            list.add(1, HutechPortalClient.facultySourceFor(mssv))
+                            list.add(1, HutechPortalClient.facultySourceFor(mssv, classCode))
                         }
                         list
                     }
@@ -454,7 +455,7 @@ fun UtilitiesScreen(
                             Column {
                                 Text("Cập nhật qua GitHub", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    text = "Phiên bản hiện tại: v${vn.ehutech.pro.BuildConfig.VERSION_NAME}",
+                                    text = "v${vn.ehutech.pro.BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -478,43 +479,12 @@ fun UtilitiesScreen(
                                     Text("Tải bản mới v${u.latestVersion} (.apk)", fontWeight = FontWeight.Bold)
                                 }
                             } else {
-                                StatusPill("Đang là bản mới nhất (v${u.latestVersion})", HutechColors.Emerald)
+                                StatusPill("Đang là bản mới nhất", HutechColors.Emerald)
                             }
                         } else if (!state.updateError.isNullOrBlank()) {
                             Spacer(Modifier.height(6.dp))
                             Text(state.updateError, color = HutechColors.Crimson, style = MaterialTheme.typography.labelMedium)
                         }
-                    }
-                }
-
-                // Trạng thái HUTECH API (/status)
-                item {
-                    val m = state.healthMetrics
-                    BentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Rounded.NetworkCheck, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Text("Trạng thái HUTECH API", style = MaterialTheme.typography.titleMedium)
-                            }
-                            OutlinedButton(onClick = onPingApi, shape = RoundedCornerShape(12.dp)) {
-                                Text("Ping lại", fontSize = 12.sp)
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Kết nối api.hutech.edu.vn", style = MaterialTheme.typography.bodyMedium)
-                            StatusPill(if (m.reachable) "Hoạt động (${m.latencyMs}ms)" else "Gián đoạn", if (m.reachable) HutechColors.Emerald else HutechColors.Crimson)
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Circuit Breaker: ${m.circuitState} • Tổng request: ${m.totalRequests} • Lỗi: ${m.failedRequests} • Auto Re-Auth: ${m.reauthCount}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }

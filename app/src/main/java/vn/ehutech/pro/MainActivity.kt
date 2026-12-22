@@ -154,6 +154,9 @@ class MainActivity : ComponentActivity() {
                                     onOpenSchedule = { viewModel.openSchedule(it) },
                                     onOpenAcademics = { viewModel.openAcademics(it) },
                                     onOpenUrl = { viewModel.openInAppPortal(it) },
+                                    onSwitchAccount = { viewModel.switchAccount(it) },
+                                    onLogoutAccount = { viewModel.logoutAccount(it) },
+                                    onOpenAddAccount = { viewModel.openAddAccountDialog(true) },
                                 )
                                 MainTab.SCHEDULE -> ScheduleScreen(
                                     state = state,

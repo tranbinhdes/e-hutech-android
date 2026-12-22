@@ -304,25 +304,42 @@ class HutechRepository(
 
     private fun extractLecturers(obj: JSONObject): List<String> {
         val list = mutableListOf<String>()
-        for (arrKey in listOf("danh_sach_gv", "giang_viens", "ds_gv")) {
-            val a = obj.optJSONArray(arrKey)
-            if (a != null) {
-                for (k in 0 until a.length()) {
-                    val item = a.opt(k)
-                    when (item) {
-                        is JSONObject -> {
-                            val n = item.optString("ho_ten", item.optString("ten_gv", item.optString("name", ""))).trim()
-                            if (n.isNotBlank()) list.add(n)
-                        }
-                        is String -> if (item.isNotBlank()) list.add(item.trim())
+        fun parseJsonArray(a: JSONArray) {
+            for (k in 0 until a.length()) {
+                val item = a.opt(k)
+                when (item) {
+                    is JSONObject -> {
+                        val n = item.optString(
+                            "ho_ten",
+                            item.optString("ten_gv", item.optString("ten_giang_vien", item.optString("name", ""))),
+                        ).trim()
+                        if (n.isNotBlank() && n != "null") list.add(n)
                     }
+                    is String -> if (item.isNotBlank() && item != "null") list.add(item.trim())
                 }
             }
         }
+        for (arrKey in listOf("giang_vien", "danh_sach_gv", "giang_viens", "ds_gv", "ten_gv")) {
+            val a = obj.optJSONArray(arrKey)
+            if (a != null) parseJsonArray(a)
+        }
         if (list.isNotEmpty()) return list.distinct()
-        val rawStr = obj.optString("ten_gv", obj.optString("giang_vien", obj.optString("ho_ten_gv", "")))
+
+        val rawStr = obj.optString("ten_gv", obj.optString("giang_vien", obj.optString("ho_ten_gv", ""))).trim()
         if (rawStr.isBlank() || rawStr == "null") return emptyList()
-        return rawStr.split(",", ";", "\n", "|").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        if (rawStr.startsWith("[")) {
+            runCatching { parseJsonArray(JSONArray(rawStr)) }
+            if (list.isNotEmpty()) return list.distinct()
+        }
+        if (rawStr.startsWith("{")) {
+            runCatching {
+                val o = JSONObject(rawStr)
+                val n = o.optString("ho_ten", o.optString("ten_gv", o.optString("name", ""))).trim()
+                if (n.isNotBlank()) list.add(n)
+            }
+            if (list.isNotEmpty()) return list.distinct()
+        }
+        return rawStr.split(",", ";", "\n", "|").map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("{") && !it.startsWith("[") }.distinct()
     }
 
     private fun normalizeTimeHhMm(raw: String): String {

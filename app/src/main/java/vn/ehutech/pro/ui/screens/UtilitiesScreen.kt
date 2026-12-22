@@ -291,7 +291,125 @@ fun UtilitiesScreen(
             }
 
             UtilitiesSubTab.SYSTEM -> {
-                // Tùy chọn bật/tắt thông báo thông minh
+                // 1. Tài khoản đã lưu — đặt ngay trên cùng để dễ nhìn & chuyển nhanh
+                item {
+                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Tài khoản đã lưu (${state.accounts.size})", style = MaterialTheme.typography.titleMedium)
+                            OutlinedButton(onClick = onOpenAddAccount, shape = RoundedCornerShape(12.dp)) {
+                                Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Thêm", fontSize = 12.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        state.accounts.forEachIndexed { idx, acc ->
+                            val isActive = acc.username == state.activeAccount?.username
+                            if (idx > 0) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSwitchAccount(acc.username) }
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = acc.fullName,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        if (isActive) StatusPill("Đang dùng", HutechColors.Emerald)
+                                    }
+                                    val subInfo = listOf(acc.username, acc.classCode, acc.faculty, acc.email)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" • ")
+                                    Text(
+                                        text = subInfo,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { onLogoutAccount(acc.username) }) {
+                                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Đăng xuất", tint = HutechColors.Crimson)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Cập nhật trực tiếp trong app
+                item {
+                    val u = state.updateInfo
+                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    text = "v${vn.ehutech.pro.BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onCheckGitHubUpdate,
+                                enabled = !state.isCheckingUpdate && !state.isDownloadingUpdate,
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text(if (state.isCheckingUpdate) "Đang kiểm..." else "Kiểm tra", fontSize = 12.sp)
+                            }
+                        }
+                        if (state.isDownloadingUpdate) {
+                            Spacer(Modifier.height(10.dp))
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { state.updateDownloadProgress / 100f },
+                                modifier = Modifier.fillMaxWidth().height(6.dp),
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Đang tải bản cập nhật: ${state.updateDownloadProgress}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else if (u != null) {
+                            Spacer(Modifier.height(8.dp))
+                            if (u.hasUpdate) {
+                                Button(
+                                    onClick = onDownloadUpdate,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Tải & Cài ngay v${u.latestVersion}", fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                StatusPill("Đang là bản mới nhất", HutechColors.Emerald)
+                            }
+                        } else if (!state.updateError.isNullOrBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(state.updateError, color = HutechColors.Crimson, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+
+                // 3. Tùy chọn bật/tắt thông báo thông minh
                 item {
                     val rs = state.reminderSettings
                     BentoCard(modifier = Modifier.fillMaxWidth()) {
@@ -367,110 +485,6 @@ fun UtilitiesScreen(
                                     }
                                 }
                             }
-                        }
-                    }
-                }
-
-                // Đa tài khoản
-                item {
-                    BentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("Tài khoản đã lưu (${state.accounts.size})", style = MaterialTheme.typography.titleMedium)
-                            OutlinedButton(onClick = onOpenAddAccount, shape = RoundedCornerShape(12.dp)) {
-                                Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Thêm", fontSize = 12.sp)
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        state.accounts.forEach { acc ->
-                            val isActive = acc.username == state.activeAccount?.username
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onSwitchAccount(acc.username) }
-                                    .padding(vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${acc.fullName} (${acc.username})", fontWeight = FontWeight.Bold)
-                                        if (isActive) StatusPill("Đang dùng", HutechColors.Emerald)
-                                    }
-                                    val subInfo = listOf(acc.classCode, acc.faculty, acc.email)
-                                        .filter { it.isNotBlank() }
-                                        .joinToString(" • ")
-                                    if (subInfo.isNotBlank()) {
-                                        Text(subInfo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                                IconButton(onClick = { onLogoutAccount(acc.username) }) {
-                                    Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Đăng xuất", tint = HutechColors.Crimson)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Cập nhật trực tiếp trong app
-                item {
-                    val u = state.updateInfo
-                    BentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column {
-                                Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    text = "v${vn.ehutech.pro.BuildConfig.VERSION_NAME}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = onCheckGitHubUpdate,
-                                enabled = !state.isCheckingUpdate && !state.isDownloadingUpdate,
-                                shape = RoundedCornerShape(12.dp),
-                            ) {
-                                Text(if (state.isCheckingUpdate) "Đang kiểm..." else "Kiểm tra", fontSize = 12.sp)
-                            }
-                        }
-                        if (state.isDownloadingUpdate) {
-                            Spacer(Modifier.height(10.dp))
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { state.updateDownloadProgress / 100f },
-                                modifier = Modifier.fillMaxWidth().height(6.dp),
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Đang tải bản cập nhật: ${state.updateDownloadProgress}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        } else if (u != null) {
-                            Spacer(Modifier.height(8.dp))
-                            if (u.hasUpdate) {
-                                Button(
-                                    onClick = onDownloadUpdate,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text("Tải & Cài ngay v${u.latestVersion}", fontWeight = FontWeight.Bold)
-                                }
-                            } else {
-                                StatusPill("Đang là bản mới nhất", HutechColors.Emerald)
-                            }
-                        } else if (!state.updateError.isNullOrBlank()) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(state.updateError, color = HutechColors.Crimson, style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }

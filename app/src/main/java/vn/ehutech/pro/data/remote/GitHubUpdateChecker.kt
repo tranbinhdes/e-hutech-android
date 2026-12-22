@@ -1,10 +1,13 @@
 package vn.ehutech.pro.data.remote
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import vn.ehutech.pro.BuildConfig
 import java.io.BufferedReader
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
@@ -81,5 +84,52 @@ object GitHubUpdateChecker {
             if (l != c) return l > c
         }
         return false
+    }
+
+    /** Tải trực tiếp tệp APK trong app kèm tiến độ 0..100%. */
+    suspend fun downloadApk(
+        context: Context,
+        downloadUrl: String,
+        onProgress: (Int) -> Unit,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = true
+                connectTimeout = 15_000
+                readTimeout = 30_000
+                setRequestProperty("User-Agent", "eHutechPro/${BuildConfig.VERSION_NAME}")
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                error("Không tải được bản cập nhật ($code)")
+            }
+            val total = conn.contentLengthLong
+            val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+            val outFile = File(dir, "ehutech_update.apk")
+            conn.inputStream.use { input ->
+                FileOutputStream(outFile).use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    var readTotal = 0L
+                    var lastPct = -1
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        output.write(buf, 0, n)
+                        readTotal += n
+                        if (total > 0) {
+                            val pct = ((readTotal * 100L) / total).toInt().coerceIn(0, 100)
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                onProgress(pct)
+                            }
+                        }
+                    }
+                }
+            }
+            conn.disconnect()
+            onProgress(100)
+            outFile
+        }
     }
 }

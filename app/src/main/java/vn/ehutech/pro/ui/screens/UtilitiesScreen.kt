@@ -73,8 +73,8 @@ fun UtilitiesScreen(
     onLogoutAccount: (String) -> Unit,
     onOpenAddAccount: () -> Unit,
     onUpdateReminderSettings: (vn.ehutech.pro.data.model.ReminderSettings) -> Unit,
-    onSendTestNotification: () -> Unit,
     onCheckGitHubUpdate: () -> Unit,
+    onDownloadUpdate: () -> Unit,
 ) {
     var evidenceTitle by remember { mutableStateOf("") }
     var selectedCriterion by remember { mutableStateOf("Học tập tốt") }
@@ -295,18 +295,9 @@ fun UtilitiesScreen(
                 item {
                     val rs = state.reminderSettings
                     BentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = HutechColors.GoldDark)
-                                Text("Tùy chọn thông báo", style = MaterialTheme.typography.titleMedium)
-                            }
-                            OutlinedButton(onClick = onSendTestNotification, shape = RoundedCornerShape(12.dp)) {
-                                Text("Gửi thử", fontSize = 12.sp)
-                            }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = HutechColors.GoldDark)
+                            Text("Tùy chọn thông báo", style = MaterialTheme.typography.titleMedium)
                         }
                         Spacer(Modifier.height(10.dp))
                         StatusPill("Ưu tiên hằng ngày", HutechColors.Emerald)
@@ -411,7 +402,6 @@ fun UtilitiesScreen(
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(acc.fullName, fontWeight = FontWeight.Bold)
                                         if (isActive) StatusPill("Đang dùng", HutechColors.Emerald)
-                                        if (acc.isDemo) StatusPill("Demo", HutechColors.GoldDark)
                                     }
                                     Text(acc.username, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -423,7 +413,7 @@ fun UtilitiesScreen(
                     }
                 }
 
-                // Cập nhật qua GitHub Releases
+                // Cập nhật trực tiếp trong app
                 item {
                     val u = state.updateInfo
                     BentoCard(modifier = Modifier.fillMaxWidth()) {
@@ -433,7 +423,7 @@ fun UtilitiesScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column {
-                                Text("Cập nhật qua GitHub", style = MaterialTheme.typography.titleMedium)
+                                Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleMedium)
                                 Text(
                                     text = "v${vn.ehutech.pro.BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.labelMedium,
@@ -442,21 +432,33 @@ fun UtilitiesScreen(
                             }
                             OutlinedButton(
                                 onClick = onCheckGitHubUpdate,
-                                enabled = !state.isCheckingUpdate,
+                                enabled = !state.isCheckingUpdate && !state.isDownloadingUpdate,
                                 shape = RoundedCornerShape(12.dp),
                             ) {
                                 Text(if (state.isCheckingUpdate) "Đang kiểm..." else "Kiểm tra", fontSize = 12.sp)
                             }
                         }
-                        if (u != null) {
+                        if (state.isDownloadingUpdate) {
+                            Spacer(Modifier.height(10.dp))
+                            androidx.compose.material3.LinearProgressIndicator(
+                                progress = { state.updateDownloadProgress / 100f },
+                                modifier = Modifier.fillMaxWidth().height(6.dp),
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = "Đang tải bản cập nhật: ${state.updateDownloadProgress}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else if (u != null) {
                             Spacer(Modifier.height(8.dp))
                             if (u.hasUpdate) {
                                 Button(
-                                    onClick = { onOpenUrl(u.downloadUrl) },
+                                    onClick = onDownloadUpdate,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text("Tải bản mới v${u.latestVersion} (.apk)", fontWeight = FontWeight.Bold)
+                                    Text("Tải & Cài ngay v${u.latestVersion}", fontWeight = FontWeight.Bold)
                                 }
                             } else {
                                 StatusPill("Đang là bản mới nhất", HutechColors.Emerald)

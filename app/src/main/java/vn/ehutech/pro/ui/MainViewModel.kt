@@ -80,6 +80,8 @@ data class AppUiState(
     val reminderSettings: ReminderSettings = ReminderSettings(),
     val healthMetrics: ApiHealthMetrics = ApiHealthMetrics(),
     val isCheckingUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val updateDownloadProgress: Int = 0,
     val updateInfo: vn.ehutech.pro.data.remote.AppUpdateInfo? = null,
     val updateError: String? = null,
 )
@@ -388,12 +390,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val s = subject.trim().ifBlank { "Ghi chú chung" }
         val c = content.trim()
         if (c.isBlank()) return
+        val existing = _uiState.value.studyNotes
         val note = vn.ehutech.pro.domain.StudyNote(
-            id = java.util.UUID.randomUUID().toString(),
+            id = existing.firstOrNull { it.subject.equals(s, ignoreCase = true) }?.id ?: java.util.UUID.randomUUID().toString(),
             subject = s,
             content = c,
         )
-        val updated = listOf(note) + _uiState.value.studyNotes
+        val updated = listOf(note) + existing.filterNot { it.subject.equals(s, ignoreCase = true) }
         vault.saveStudyNotes(updated)
         _uiState.update { it.copy(studyNotes = updated) }
     }
@@ -417,6 +420,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(healthMetrics = metrics) }
                 if (metrics.reachable && metrics.latencyMs < 1500L) break
                 kotlinx.coroutines.delay(2500L * attempt)
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(onApkReady: (java.io.File) -> Unit) {
+        val url = _uiState.value.updateInfo?.downloadUrl ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isDownloadingUpdate = true, updateDownloadProgress = 0, updateError = null) }
+            val res = vn.ehutech.pro.data.remote.GitHubUpdateChecker.downloadApk(
+                context = getApplication(),
+                downloadUrl = url,
+                onProgress = { pct -> _uiState.update { it.copy(updateDownloadProgress = pct) } },
+            )
+            res.onSuccess { file ->
+                _uiState.update { it.copy(isDownloadingUpdate = false, updateDownloadProgress = 100) }
+                onApkReady(file)
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        updateError = err.message ?: "Tải bản cập nhật thất bại.",
+                    )
+                }
             }
         }
     }

@@ -76,6 +76,7 @@ fun InAppPortalScreen(
     darkTheme: Boolean,
     username: String,
     password: String,
+    onAutoSaveTheory: (String, String) -> Unit,
     onOpenStudentQr: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -215,6 +216,25 @@ fun InAppPortalScreen(
                                     }
                                 }
                             }
+
+                            // Tự động lưu tài liệu/bài giảng lý thuyết từ LMS & Thư viện (bỏ qua trang đăng nhập và bài kiểm tra)
+                            if (host == "lms.hutech.edu.vn" || host == "lib.hutech.edu.vn") {
+                                view?.evaluateJavascript(buildAutoExtractTheoryJs()) { raw ->
+                                    if (!raw.isNullOrBlank() && raw != "null") {
+                                        runCatching {
+                                            val jsonStr = JSONObject("{\"v\":$raw}").optString("v")
+                                            if (jsonStr.isNotBlank()) {
+                                                val obj = JSONObject(jsonStr)
+                                                val title = obj.optString("title").trim()
+                                                val text = obj.optString("text").trim()
+                                                if (title.isNotBlank() && text.length >= 220) {
+                                                    onAutoSaveTheory(title, text.take(15_000))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
@@ -326,3 +346,22 @@ private fun buildSafeAutoLoginJs(username: String, password: String): String {
         })();
     """.trimIndent()
 }
+
+/**
+ * Tự động trích xuất nội dung bài giảng / tài liệu đọc từ LMS & Thư viện để nạp vào Trợ lý Ôn tập.
+ * Bỏ qua hoàn toàn trang đăng nhập và trang bài kiểm tra / trắc nghiệm.
+ */
+private fun buildAutoExtractTheoryJs(): String = """
+    (function() {
+        var url = (window.location.href || '').toLowerCase();
+        if (document.querySelector('input[type="password"]')) return '';
+        if (/quiz|exam|test|attempt|assessment|problem/.test(url)) return '';
+        if (document.querySelectorAll('input[type="radio"], .xblock-student_view-problem, .problem-header').length >= 2) return '';
+        var root = document.querySelector('main, article, .course-content, .book-detail, #main-content') || document.body;
+        if (!root) return '';
+        var text = (root.innerText || '').replace(/\s+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        if (text.length < 220) return '';
+        var title = (document.title || 'Tài liệu HUTECH').split('|')[0].trim();
+        return JSON.stringify({ title: title, text: text });
+    })();
+""".trimIndent()

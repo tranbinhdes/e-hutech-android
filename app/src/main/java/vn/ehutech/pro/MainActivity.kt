@@ -112,7 +112,6 @@ class MainActivity : ComponentActivity() {
                         isLoading = state.isLoggingIn,
                         errorMessage = state.loginError,
                         onLogin = { u, p -> viewModel.login(u, p) },
-                        onDemo = { viewModel.loginDemo() },
                     )
                 } else if (state.inAppPortalUrl != null) {
                     val acc = state.activeAccount
@@ -121,6 +120,7 @@ class MainActivity : ComponentActivity() {
                         darkTheme = state.darkTheme,
                         username = if (acc != null && !acc.isDemo) acc.username else "",
                         password = if (acc != null && !acc.isDemo) acc.password else "",
+                        onAutoSaveTheory = { title, content -> viewModel.addStudyNote(title, content) },
                         onOpenStudentQr = { viewModel.openStudentIdDialog(true) },
                         onClose = { viewModel.openInAppPortal(null) },
                     )
@@ -193,8 +193,12 @@ class MainActivity : ComponentActivity() {
                                     onLogoutAccount = { viewModel.logoutAccount(it) },
                                     onOpenAddAccount = { viewModel.openAddAccountDialog(true) },
                                     onUpdateReminderSettings = { viewModel.updateReminderSettings(it) },
-                                    onSendTestNotification = { viewModel.sendTestNotification() },
                                     onCheckGitHubUpdate = { viewModel.checkGitHubUpdate() },
+                                    onDownloadUpdate = {
+                                        viewModel.downloadAndInstallUpdate { apkFile ->
+                                            installApkFile(apkFile)
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -266,6 +270,20 @@ class MainActivity : ComponentActivity() {
             qrScanLauncher.launch(Intent(this, QrScannerActivity::class.java))
         }.onFailure { err ->
             Toast.makeText(this, "Không mở được camera: ${err.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun installApkFile(apkFile: File) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", apkFile)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        }.onFailure {
+            Toast.makeText(this, "Không thể mở trình cài đặt APK.", Toast.LENGTH_SHORT).show()
         }
     }
 

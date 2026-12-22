@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -122,7 +123,7 @@ fun HomeScreen(
             QuickTile("Đánh giá ĐRL", Icons.Rounded.EmojiEvents, HutechColors.Emerald) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
             QuickTile("Khảo sát", Icons.AutoMirrored.Rounded.Assignment, HutechColors.Sky) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
             QuickTile("Xác nhận SV", Icons.Rounded.VerifiedUser, HutechColors.CobaltDark) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
-            QuickTile("ĐKHP", Icons.Rounded.CalendarMonth, HutechColors.Amber) { onOpenUrl("https://dkhp.hutech.edu.vn") },
+            QuickTile("ĐKHP", Icons.Rounded.CalendarMonth, HutechColors.Amber) { onOpenUrl("https://daotao.hutech.edu.vn/course-registration/") },
             QuickTile("LMS / Thư viện", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF06B6D4)) { onOpenUrl("https://lib.hutech.edu.vn") },
         )
     }
@@ -155,17 +156,6 @@ fun HomeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = buildString {
-                            append(account.username)
-                            if (account.classCode.isNotBlank()) append(" • ${account.classCode}")
-                            if (account.faculty.isNotBlank()) append(" • ${account.faculty}")
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -174,7 +164,12 @@ fun HomeScreen(
                         "Giao diện",
                         onToggleTheme,
                     )
-                    SmallHeaderIconButton(Icons.Rounded.Refresh, "Làm mới", onRefresh)
+                    SmallHeaderIconButton(
+                        icon = Icons.Rounded.Refresh,
+                        desc = "Làm mới",
+                        onClick = onRefresh,
+                        isLoading = state.isRefreshing,
+                    )
                 }
             }
         }
@@ -283,7 +278,7 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 12.dp),
                             ) {
                                 Icon(Icons.Rounded.Badge, contentDescription = null, tint = HutechColors.GoldDark, modifier = Modifier.size(17.dp))
-                                Text("QR Thư viện", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("QR", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             }
                         }
                     }
@@ -334,7 +329,10 @@ fun HomeScreen(
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     todaySessions.forEach { session ->
-                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        BentoCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { onOpenSchedule(ScheduleSubTab.TIMETABLE) },
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -450,15 +448,28 @@ private fun TileCard(tile: QuickTile, modifier: Modifier) {
 }
 
 @Composable
-private fun SmallHeaderIconButton(icon: ImageVector, desc: String, onClick: () -> Unit) {
+private fun SmallHeaderIconButton(
+    icon: ImageVector,
+    desc: String,
+    onClick: () -> Unit,
+    isLoading: Boolean = false,
+) {
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.size(38.dp),
     ) {
-        IconButton(onClick = onClick) {
-            Icon(icon, contentDescription = desc, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+        IconButton(onClick = onClick, enabled = !isLoading) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(17.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Icon(icon, contentDescription = desc, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
+            }
         }
     }
 }
@@ -477,8 +488,8 @@ private fun findNextSession(
     val now = LocalDateTime.now()
     for (s in todaySessions) {
         val d = runCatching { LocalDate.parse(s.dateStr, dateFmt) }.getOrNull() ?: continue
-        val start = runCatching { LocalDateTime.of(d, LocalTime.parse(s.startTime, timeFmt)) }.getOrNull() ?: continue
-        val end = runCatching { LocalDateTime.of(d, LocalTime.parse(s.endTime, timeFmt)) }.getOrNull() ?: continue
+        val start = runCatching { LocalDateTime.of(d, LocalTime.parse(s.startTime.take(5), timeFmt)) }.getOrNull() ?: continue
+        val end = runCatching { LocalDateTime.of(d, LocalTime.parse(s.endTime.take(5), timeFmt)) }.getOrNull() ?: continue
         if (now.isBefore(start)) {
             val mins = Duration.between(now, start).toMinutes()
             val label = if (mins >= 60) "Sau ${mins / 60}g ${mins % 60}p" else "Sau $mins phút"

@@ -78,6 +78,8 @@ data class ScheduleSession(
     val endTime: String,       // HH:mm
     val room: String,
     val lecturer: String = "",
+    val lecturers: List<String> = emptyList(),
+    val credits: String = "",
 )
 
 data class ExamItem(

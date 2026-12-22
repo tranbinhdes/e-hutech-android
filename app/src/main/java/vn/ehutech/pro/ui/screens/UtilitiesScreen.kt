@@ -400,10 +400,15 @@ fun UtilitiesScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(acc.fullName, fontWeight = FontWeight.Bold)
+                                        Text("${acc.fullName} (${acc.username})", fontWeight = FontWeight.Bold)
                                         if (isActive) StatusPill("Đang dùng", HutechColors.Emerald)
                                     }
-                                    Text(acc.username, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val subInfo = listOf(acc.classCode, acc.faculty, acc.email)
+                                        .filter { it.isNotBlank() }
+                                        .joinToString(" • ")
+                                    if (subInfo.isNotBlank()) {
+                                        Text(subInfo, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                                 IconButton(onClick = { onLogoutAccount(acc.username) }) {
                                     Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = "Đăng xuất", tint = HutechColors.Crimson)

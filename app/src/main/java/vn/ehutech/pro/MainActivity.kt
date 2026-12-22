@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -134,6 +135,13 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 } else {
+                    BackHandler(enabled = state.selectedSection != null || state.selectedTab != MainTab.HOME) {
+                        when {
+                            state.selectedSection != null -> viewModel.selectCourseSection(null)
+                            state.selectedTab != MainTab.HOME -> viewModel.selectTab(MainTab.HOME)
+                        }
+                    }
+
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             when (state.selectedTab) {

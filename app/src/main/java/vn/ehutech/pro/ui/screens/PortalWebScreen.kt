@@ -3,6 +3,7 @@ package vn.ehutech.pro.ui.screens
 import android.annotation.SuppressLint
 import android.net.Uri
 import android.webkit.CookieManager
+import androidx.activity.compose.BackHandler
 import org.json.JSONObject
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -58,7 +59,7 @@ private val PORTAL_TABS = listOf(
     PortalTab("Thư viện", "https://lib.hutech.edu.vn"),
     PortalTab("Workspace", "https://sinhvien.hutech.edu.vn/workspace"),
     PortalTab("Học phí", "https://hocvudientu.hutech.edu.vn"),
-    PortalTab("ĐKHP", "https://dkhp.hutech.edu.vn"),
+    PortalTab("ĐKHP", "https://daotao.hutech.edu.vn/course-registration/"),
 )
 
 private const val DESKTOP_CHROME_UA =
@@ -84,6 +85,15 @@ fun InAppPortalScreen(
     var progress by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     val autoLoginDoneHosts = remember { mutableSetOf<String>() }
+
+    BackHandler {
+        val wv = webViewRef
+        if (wv != null && wv.canGoBack()) {
+            wv.goBack()
+        } else {
+            onClose()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -129,7 +139,7 @@ fun InAppPortalScreen(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(Icons.Rounded.Badge, contentDescription = null, tint = HutechColors.GoldDark, modifier = Modifier.size(16.dp))
-                        Text("QR Thư viện", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("QR", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
                 IconButton(onClick = onClose) {

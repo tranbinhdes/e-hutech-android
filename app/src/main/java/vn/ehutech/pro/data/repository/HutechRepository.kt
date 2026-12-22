@@ -265,7 +265,9 @@ class HutechRepository(
                 val subj = arr.optJSONObject(i) ?: continue
                 val code = subj.optString("ma_hp", "N/A")
                 val name = subj.optString("ten_hp", "Môn học")
-                val group = subj.optString("nhom_to", "")
+                val group = subj.optString("nhom_to", subj.optString("nhom", ""))
+                val subjCredits = subj.optString("so_tc", subj.optString("so_tin_chi", "")).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+                val subjGvList = extractLecturers(subj)
                 val details = subj.optJSONArray("chi_tiet_tkb") ?: continue
                 for (j in 0 until details.length()) {
                     val d = details.optJSONObject(j) ?: continue
@@ -274,6 +276,10 @@ class HutechRepository(
                     val thu = d.optInt("thu", 2)
                     val startP = d.optInt("tiet_bd", 1)
                     val numP = d.optInt("so_tiet", 3)
+                    val detailGvList = extractLecturers(d).ifEmpty { subjGvList }
+                    val credits = d.optString("so_tc", d.optString("so_tin_chi", "")).takeIf { it.isNotBlank() && it != "null" } ?: subjCredits
+                    val apiStart = d.optString("gio_bd", "").takeIf { it.isNotBlank() && it != "null" }?.let { normalizeTimeHhMm(it) }
+                    val apiEnd = d.optString("gio_kt", "").takeIf { it.isNotBlank() && it != "null" }?.let { normalizeTimeHhMm(it) }
                     add(
                         ScheduleSession(
                             subjectCode = code,
@@ -283,16 +289,46 @@ class HutechRepository(
                             dayOfWeek = thu,
                             startPeriod = startP,
                             numPeriods = numP,
-                            startTime = AcademicAnalyzer.periodToStartTime(startP),
-                            endTime = AcademicAnalyzer.periodToEndTime(startP, numP),
+                            startTime = apiStart ?: AcademicAnalyzer.periodToStartTime(startP),
+                            endTime = apiEnd ?: AcademicAnalyzer.periodToEndTime(startP, numP),
                             room = d.optString("phong_hoc", "—").ifBlank { "—" },
-                            lecturer = d.optString("ten_gv", d.optString("giang_vien", "")),
+                            lecturer = detailGvList.joinToString(", "),
+                            lecturers = detailGvList,
+                            credits = credits,
                         ),
                     )
                 }
             }
         }
     }.getOrDefault(emptyList())
+
+    private fun extractLecturers(obj: JSONObject): List<String> {
+        val list = mutableListOf<String>()
+        for (arrKey in listOf("danh_sach_gv", "giang_viens", "ds_gv")) {
+            val a = obj.optJSONArray(arrKey)
+            if (a != null) {
+                for (k in 0 until a.length()) {
+                    val item = a.opt(k)
+                    when (item) {
+                        is JSONObject -> {
+                            val n = item.optString("ho_ten", item.optString("ten_gv", item.optString("name", ""))).trim()
+                            if (n.isNotBlank()) list.add(n)
+                        }
+                        is String -> if (item.isNotBlank()) list.add(item.trim())
+                    }
+                }
+            }
+        }
+        if (list.isNotEmpty()) return list.distinct()
+        val rawStr = obj.optString("ten_gv", obj.optString("giang_vien", obj.optString("ho_ten_gv", "")))
+        if (rawStr.isBlank() || rawStr == "null") return emptyList()
+        return rawStr.split(",", ";", "\n", "|").map { it.trim() }.filter { it.isNotBlank() }.distinct()
+    }
+
+    private fun normalizeTimeHhMm(raw: String): String {
+        val parts = raw.trim().split(":")
+        return if (parts.size >= 2) "${parts[0].padStart(2, '0')}:${parts[1].padStart(2, '0')}" else raw.trim()
+    }
 
     private fun parseExams(raw: String): List<ExamItem> = runCatching {
         val arr = JSONArray(raw)

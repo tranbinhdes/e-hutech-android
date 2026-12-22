@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -75,8 +76,9 @@ fun AttendanceBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
@@ -234,11 +236,10 @@ fun AttendanceBottomSheet(
                                                 "C" -> code = ""
                                                 "DEL" -> if (code.isNotEmpty()) code = code.dropLast(1)
                                                 else -> {
-                                                    if (code.length < 4) {
-                                                        code += key
-                                                        if (code.length == 4) {
-                                                            onSubmitCode(code)
-                                                        }
+                                                    val base = if (code.length >= 4) "" else code
+                                                    code = base + key
+                                                    if (code.length == 4) {
+                                                        onSubmitCode(code)
                                                     }
                                                 }
                                             }

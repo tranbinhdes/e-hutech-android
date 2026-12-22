@@ -21,20 +21,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
-import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,7 +56,6 @@ import vn.ehutech.pro.domain.AcademicAnalyzer
 import vn.ehutech.pro.ui.AcademicsSubTab
 import vn.ehutech.pro.ui.AppUiState
 import vn.ehutech.pro.ui.ScheduleSubTab
-import vn.ehutech.pro.ui.UtilitiesSubTab
 import vn.ehutech.pro.ui.components.BentoCard
 import vn.ehutech.pro.ui.components.SectionHeader
 import vn.ehutech.pro.ui.components.StatusPill
@@ -88,7 +82,6 @@ fun HomeScreen(
     onOpenAttendance: () -> Unit,
     onOpenSchedule: (ScheduleSubTab) -> Unit,
     onOpenAcademics: (AcademicsSubTab) -> Unit,
-    onOpenUtilities: (UtilitiesSubTab) -> Unit,
     onOpenUrl: (String) -> Unit,
 ) {
     val account = state.activeAccount ?: return

@@ -126,4 +126,26 @@ class AcademicAnalyzerTest {
         assertEquals(0, analysis.lowCourses.size)
         assertEquals(0, analysis.retakeRoi.size)
     }
+
+    @Test
+    fun studyNotesEngine_searchesSummarizesAndGeneratesFlashcardsOffline() {
+        val note = vn.ehutech.pro.domain.StudyNote(
+            id = "n1",
+            subject = "Cấu trúc dữ liệu",
+            content = """
+                Ngăn xếp (Stack): Cấu trúc dữ liệu hoạt động theo nguyên tắc LIFO (vào sau ra trước).
+                Hàng đợi (Queue) là cấu trúc dữ liệu hoạt động theo nguyên tắc FIFO (vào trước ra trước).
+                Cây nhị phân tìm kiếm cho phép tìm kiếm, chèn và xóa trung bình trong O(log n).
+            """.trimIndent(),
+        )
+        val answers = vn.ehutech.pro.domain.StudyNotesEngine.searchTheory("nguyen tac stack lifo", listOf(note))
+        assertTrue(answers.isNotEmpty())
+        assertTrue(answers.first().excerpt.contains("LIFO"))
+
+        val summary = vn.ehutech.pro.domain.StudyNotesEngine.summarizeNote(note.content, maxPoints = 2)
+        assertEquals(2, summary.size)
+
+        val cards = vn.ehutech.pro.domain.StudyNotesEngine.generateFlashcards(listOf(note))
+        assertTrue(cards.size >= 2)
+    }
 }

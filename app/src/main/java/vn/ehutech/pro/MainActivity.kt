@@ -70,6 +70,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val studyFileLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val title = uri.lastPathSegment?.substringAfterLast("/")?.substringBeforeLast(".") ?: "Tài liệu ôn tập"
+                if (text.isNotBlank()) {
+                    viewModel.addStudyNote(title, text.take(40_000))
+                    Toast.makeText(this, "Đã nạp tài liệu: $title", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure {
+                Toast.makeText(this, "Không đọc được tệp văn bản.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -125,7 +142,6 @@ class MainActivity : ComponentActivity() {
                                     onOpenAttendance = { viewModel.openAttendanceSheet(true) },
                                     onOpenSchedule = { viewModel.openSchedule(it) },
                                     onOpenAcademics = { viewModel.openAcademics(it) },
-                                    onOpenUtilities = { viewModel.openUtilities(it) },
                                     onOpenUrl = { viewModel.openInAppPortal(it) },
                                 )
                                 MainTab.SCHEDULE -> ScheduleScreen(
@@ -152,6 +168,9 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSelectSemester = { viewModel.loadCourseSections(it) },
                                     onSelectSection = { viewModel.selectCourseSection(it) },
+                                    onAddStudyNote = { s, c -> viewModel.addStudyNote(s, c) },
+                                    onRemoveStudyNote = { viewModel.removeStudyNote(it) },
+                                    onImportStudyFile = { studyFileLauncher.launch(arrayOf("text/*")) },
                                 )
                                 MainTab.UTILITIES -> UtilitiesScreen(
                                     state = state,

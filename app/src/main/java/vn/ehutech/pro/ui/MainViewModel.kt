@@ -30,7 +30,7 @@ import vn.ehutech.pro.domain.AcademicAnalyzer
 
 enum class MainTab { HOME, SCHEDULE, ACADEMICS, UTILITIES }
 enum class ScheduleSubTab { TIMETABLE, EXAMS }
-enum class AcademicsSubTab { GPA, GRADES, COURSES }
+enum class AcademicsSubTab { GPA, GRADES, COURSES, STUDY }
 enum class UtilitiesSubTab { NOTICES, SV5T, SYSTEM }
 
 data class AppUiState(
@@ -76,6 +76,7 @@ data class AppUiState(
     val isLoadingNotices: Boolean = false,
 
     val sv5tEvidences: List<Pair<String, String>> = emptyList(),
+    val studyNotes: List<vn.ehutech.pro.domain.StudyNote> = emptyList(),
     val reminderSettings: ReminderSettings = ReminderSettings(),
     val healthMetrics: ApiHealthMetrics = ApiHealthMetrics(),
     val isCheckingUpdate: Boolean = false,
@@ -96,6 +97,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             preferredCampus = vault.getPreferredCampus(),
             reminderSettings = vault.getReminderSettings(),
             sv5tEvidences = vault.getSv5tEvidences(),
+            studyNotes = vault.getStudyNotes(),
         ),
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -380,6 +382,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (title.isBlank()) return
         vault.addSv5tEvidence(criterion, title.trim())
         _uiState.update { it.copy(sv5tEvidences = vault.getSv5tEvidences()) }
+    }
+
+    fun addStudyNote(subject: String, content: String) {
+        val s = subject.trim().ifBlank { "Ghi chú chung" }
+        val c = content.trim()
+        if (c.isBlank()) return
+        val note = vn.ehutech.pro.domain.StudyNote(
+            id = java.util.UUID.randomUUID().toString(),
+            subject = s,
+            content = c,
+        )
+        val updated = listOf(note) + _uiState.value.studyNotes
+        vault.saveStudyNotes(updated)
+        _uiState.update { it.copy(studyNotes = updated) }
+    }
+
+    fun removeStudyNote(id: String) {
+        val updated = _uiState.value.studyNotes.filterNot { it.id == id }
+        vault.saveStudyNotes(updated)
+        _uiState.update { it.copy(studyNotes = updated) }
     }
 
     fun removeSv5tEvidence(index: Int) {

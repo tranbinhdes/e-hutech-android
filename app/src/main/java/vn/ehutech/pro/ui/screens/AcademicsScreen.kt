@@ -22,17 +22,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -66,6 +72,9 @@ fun AcademicsScreen(
     onExportGradesCsv: () -> Unit,
     onSelectSemester: (String) -> Unit,
     onSelectSection: (CourseSection?) -> Unit,
+    onAddStudyNote: (String, String) -> Unit,
+    onRemoveStudyNote: (String) -> Unit,
+    onImportStudyFile: () -> Unit,
 ) {
     var targetGpaInput by remember { mutableStateOf("3.60") }
     var remainingCreditsInput by remember { mutableStateOf("30") }
@@ -74,6 +83,17 @@ fun AcademicsScreen(
     }
     val activeCodes = remember(state.schedule) {
         state.schedule.map { it.subjectCode.trim().uppercase() }.toSet()
+    }
+    var studyQuery by remember { mutableStateOf("") }
+    var newNoteSubject by remember { mutableStateOf("") }
+    var newNoteContent by remember { mutableStateOf("") }
+    var showAddNoteBox by remember { mutableStateOf(false) }
+    var flippedCardIdx by remember { mutableStateOf<Int?>(null) }
+    val studyAnswers = remember(studyQuery, state.studyNotes) {
+        if (studyQuery.isBlank()) emptyList() else vn.ehutech.pro.domain.StudyNotesEngine.searchTheory(studyQuery, state.studyNotes)
+    }
+    val flashcards = remember(state.studyNotes) {
+        vn.ehutech.pro.domain.StudyNotesEngine.generateFlashcards(state.studyNotes)
     }
 
     LazyColumn(
@@ -122,14 +142,17 @@ fun AcademicsScreen(
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                AcadSegButton("GPA & What-If", state.academicsSubTab == AcademicsSubTab.GPA, Modifier.weight(1f)) {
+                AcadSegButton("GPA", state.academicsSubTab == AcademicsSubTab.GPA, Modifier.weight(1f)) {
                     onSelectSubTab(AcademicsSubTab.GPA)
                 }
-                AcadSegButton("Bảng điểm", state.academicsSubTab == AcademicsSubTab.GRADES, Modifier.weight(1f)) {
+                AcadSegButton("Điểm", state.academicsSubTab == AcademicsSubTab.GRADES, Modifier.weight(1f)) {
                     onSelectSubTab(AcademicsSubTab.GRADES)
                 }
                 AcadSegButton("Học phần", state.academicsSubTab == AcademicsSubTab.COURSES, Modifier.weight(1f)) {
                     onSelectSubTab(AcademicsSubTab.COURSES)
+                }
+                AcadSegButton("Ôn tập", state.academicsSubTab == AcademicsSubTab.STUDY, Modifier.weight(1f)) {
+                    onSelectSubTab(AcademicsSubTab.STUDY)
                 }
             }
         }
@@ -537,6 +560,165 @@ fun AcademicsScreen(
                                     )
                                 }
                                 Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+            }
+
+            AcademicsSubTab.STUDY -> {
+                // Hỏi đáp & Tra cứu lý thuyết từ ghi chú đã nạp
+                item {
+                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        OutlinedTextField(
+                            value = studyQuery,
+                            onValueChange = { studyQuery = it },
+                            placeholder = { Text("Hỏi khái niệm hoặc tìm trong tài liệu...") },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { showAddNoteBox = !showAddNoteBox },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (showAddNoteBox) "Đóng" else "Dán lý thuyết", fontSize = 12.sp)
+                            }
+                            OutlinedButton(
+                                onClick = onImportStudyFile,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Nạp file .txt/.md", fontSize = 12.sp)
+                            }
+                        }
+
+                        if (showAddNoteBox) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = newNoteSubject,
+                                onValueChange = { newNoteSubject = it },
+                                label = { Text("Tên môn / Chương") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = newNoteContent,
+                                onValueChange = { newNoteContent = it },
+                                label = { Text("Nội dung lý thuyết") },
+                                minLines = 4,
+                                maxLines = 8,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    onAddStudyNote(newNoteSubject, newNoteContent)
+                                    newNoteSubject = ""
+                                    newNoteContent = ""
+                                    showAddNoteBox = false
+                                },
+                                enabled = newNoteContent.isNotBlank(),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Lưu tài liệu", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                // Kết quả trả lời lý thuyết
+                if (studyQuery.isNotBlank()) {
+                    if (studyAnswers.isEmpty()) {
+                        item {
+                            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                                Text("Không tìm thấy đoạn lý thuyết khớp trong tài liệu đã nạp.", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    } else {
+                        items(studyAnswers) { ans ->
+                            BentoCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                            ) {
+                                StatusPill(ans.subject, MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.height(6.dp))
+                                Text(ans.excerpt, style = MaterialTheme.typography.bodyLarge)
+                            }
+                        }
+                    }
+                }
+
+                // Flashcard tự ôn (bấm để lật xem giải thích)
+                if (flashcards.isNotEmpty() && studyQuery.isBlank()) {
+                    item { SectionHeader("Thẻ tự ôn (${flashcards.size})") }
+                    items(flashcards.indices.toList()) { idx ->
+                        val card = flashcards[idx]
+                        val flipped = flippedCardIdx == idx
+                        BentoCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { flippedCardIdx = if (flipped) null else idx },
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                StatusPill(card.subject, HutechColors.GoldDark)
+                                Text(
+                                    text = if (flipped) "Ẩn" else "Lật thẻ",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = if (flipped) card.back else card.front,
+                                style = if (flipped) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                    }
+                }
+
+                // Danh sách tài liệu đã nạp + tóm tắt nhanh
+                if (state.studyNotes.isNotEmpty()) {
+                    item { SectionHeader("Tài liệu đã nạp (${state.studyNotes.size})") }
+                    items(state.studyNotes) { note ->
+                        val summary = remember(note.id, note.content) {
+                            vn.ehutech.pro.domain.StudyNotesEngine.summarizeNote(note.content, maxPoints = 3)
+                        }
+                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(note.subject, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { onRemoveStudyNote(note.id) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Xóa", tint = HutechColors.Crimson)
+                                }
+                            }
+                            summary.forEach { bullet ->
+                                Text(
+                                    text = "• $bullet",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }

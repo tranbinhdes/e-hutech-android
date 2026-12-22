@@ -185,6 +185,40 @@ class CryptoVault(context: Context) {
             .apply()
     }
 
+    fun getStudyNotes(): List<vn.ehutech.pro.domain.StudyNote> {
+        val raw = prefs.getString(KEY_STUDY_NOTES, null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        vn.ehutech.pro.domain.StudyNote(
+                            id = o.optString("id"),
+                            subject = o.optString("subject"),
+                            content = o.optString("content"),
+                            updatedAtMs = o.optLong("updatedAtMs", System.currentTimeMillis()),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveStudyNotes(notes: List<vn.ehutech.pro.domain.StudyNote>) {
+        val arr = JSONArray()
+        notes.forEach { n ->
+            arr.put(
+                JSONObject()
+                    .put("id", n.id)
+                    .put("subject", n.subject)
+                    .put("content", n.content)
+                    .put("updatedAtMs", n.updatedAtMs),
+            )
+        }
+        prefs.edit().putString(KEY_STUDY_NOTES, arr.toString()).apply()
+    }
+
     fun getSeenNoticeUrls(): Set<String> =
         prefs.getStringSet(KEY_SEEN_NOTICES, emptySet())?.toSet() ?: emptySet()
 
@@ -287,5 +321,6 @@ class CryptoVault(context: Context) {
         private const val KEY_REM_NEWS_GRAD = "rem_news_grad"
         private const val KEY_SEEN_NOTICES = "seen_notice_urls"
         private const val KEY_SV5T_EVIDENCE = "sv5t_evidences"
+        private const val KEY_STUDY_NOTES = "study_notes_v1"
     }
 }

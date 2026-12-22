@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material3.Button
@@ -183,25 +182,6 @@ fun UtilitiesScreen(
                                     Text(notice.title, style = MaterialTheme.typography.titleMedium)
                                 }
                                 Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = "Mở", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    SectionHeader("Cổng dịch vụ HUTECH nhanh")
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HutechPortalClient.QUICK_LINKS.chunked(2).forEach { pair ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                pair.forEach { link ->
-                                    BentoCard(
-                                        modifier = Modifier.weight(1f),
-                                        onClick = { onOpenUrl(link.url) },
-                                    ) {
-                                        Text(link.title, style = MaterialTheme.typography.titleMedium, maxLines = 1)
-                                        Text(link.subtitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                                    }
-                                }
                             }
                         }
                     }

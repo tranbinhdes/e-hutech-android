@@ -60,6 +60,7 @@ private val PORTAL_TABS = listOf(
     PortalTab("Workspace", "https://sinhvien.hutech.edu.vn/workspace"),
     PortalTab("Học phí", "https://hocvudientu.hutech.edu.vn"),
     PortalTab("ĐKHP", "https://daotao.hutech.edu.vn/course-registration/"),
+    PortalTab("SSO", "https://sso.hutech.edu.vn/"),
 )
 
 private const val DESKTOP_CHROME_UA =
@@ -212,16 +213,16 @@ fun InAppPortalScreen(
                             CookieManager.getInstance().flush()
                             view?.evaluateJavascript(buildUnifiedThemeJs(darkTheme), null)
 
-                            // Tự động điền & đăng nhập 1 lần duy nhất cho các cổng *.hutech.edu.vn dùng chung MSSV/mật khẩu
+                            // Tự động đăng nhập chung qua sso.hutech.edu.vn và các cổng *.hutech.edu.vn (hỗ trợ SPA tải chậm, tối đa 1 lần/host)
                             val host = runCatching { Uri.parse(url ?: "").host?.lowercase() }.getOrNull().orEmpty()
                             if (
                                 username.isNotBlank() &&
                                 password.isNotBlank() &&
-                                (host == "hutech.edu.vn" || host.endsWith(".hutech.edu.vn")) &&
+                                (host == "sso.hutech.edu.vn" || host == "hutech.edu.vn" || host.endsWith(".hutech.edu.vn")) &&
                                 host !in autoLoginDoneHosts
                             ) {
-                                view?.evaluateJavascript(buildSafeAutoLoginJs(username, password)) { res ->
-                                    if (res == "\"SUBMITTED\"") {
+                                view?.evaluateJavascript(buildSafeAutoLoginJs(username, password, isSso = host == "sso.hutech.edu.vn")) { res ->
+                                    if (res == "\"SUBMITTED\"" || res == "\"WATCHING\"") {
                                         autoLoginDoneHosts.add(host)
                                     }
                                 }
@@ -319,40 +320,82 @@ private fun buildUnifiedThemeJs(darkTheme: Boolean): String {
 }
 
 /**
- * Tự điền MSSV & mật khẩu tương thích React/Next.js/Blazor/ASP.NET trên các cổng *.hutech.edu.vn.
- * Không tự bấm nếu trang có CAPTCHA.
+ * Tự điền MSSV & mật khẩu tương thích HUTECH SSO (sso.hutech.edu.vn) và React/Next.js/Angular/ASP.NET trên *.hutech.edu.vn.
+ * Hỗ trợ form SPA render chậm (tối đa 4 giây), không bao giờ vượt CAPTCHA, chỉ bấm 1 lần tránh lặp.
  */
-private fun buildSafeAutoLoginJs(username: String, password: String): String {
+private fun buildSafeAutoLoginJs(username: String, password: String, isSso: Boolean): String {
     val uJson = JSONObject.quote(username)
     val pJson = JSONObject.quote(password)
     return """
         (function() {
+            if (window.__ehutechAutoLoginRan) return 'ALREADY_RAN';
             var u = $uJson;
             var p = $pJson;
-            var passInput = document.querySelector('input[type="password"]');
-            if (!passInput) return 'NO_FORM';
-            if (document.querySelector('iframe[src*="recaptcha"], iframe[src*="turnstile"], .g-recaptcha, .h-captcha')) {
-                return 'HAS_CAPTCHA';
-            }
-            var form = passInput.closest('form') || document;
-            var userInput = form.querySelector('input[type="text"], input[type="email"], input[name*="user" i], input[name*="mssv" i], input[name*="email" i], input[id*="user" i]');
-            if (!userInput) return 'NO_USER';
+            var isSso = ${if (isSso) "true" else "false"};
 
-            var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-            function fill(el, val) {
-                nativeSetter.call(el, val);
-                el.dispatchEvent(new Event('input', { bubbles: true }));
-                el.dispatchEvent(new Event('change', { bubbles: true }));
+            function hasCaptcha() {
+                return !!document.querySelector('iframe[src*="recaptcha"], iframe[src*="turnstile"], iframe[src*="hcaptcha"], .g-recaptcha, .h-captcha, [data-sitekey]');
             }
-            fill(userInput, u);
-            fill(passInput, p);
 
-            var btn = form.querySelector('button[type="submit"], input[type="submit"], button[class*="login" i], button[class*="submit" i]');
-            if (btn && !btn.disabled) {
-                setTimeout(function() { btn.click(); }, 350);
-                return 'SUBMITTED';
+            function findSubmitButton(scope) {
+                var direct = scope.querySelector('button[type="submit"], input[type="submit"], button[class*="login" i], button[class*="submit" i], button[id*="login" i]');
+                if (direct) return direct;
+                var btns = scope.querySelectorAll('button, input[type="button"], a[role="button"]');
+                for (var i = 0; i < btns.length; i++) {
+                    var t = (btns[i].innerText || btns[i].value || '').trim().toLowerCase();
+                    if (t === 'đăng nhập' || t === 'login' || t === 'sign in' || t.indexOf('đăng nhập') !== -1) {
+                        return btns[i];
+                    }
+                }
+                return null;
             }
-            return 'FILLED';
+
+            function tryFillAndSubmit() {
+                if (hasCaptcha()) return 'HAS_CAPTCHA';
+                var passInput = document.querySelector('input[type="password"]');
+                if (!passInput) return 'NO_FORM';
+
+                var form = passInput.closest('form') || document;
+                var userInput = form.querySelector(
+                    'input[type="text"], input[type="email"], input[name*="user" i], input[name*="mssv" i], input[name*="email" i], input[name*="account" i], input[id*="user" i], input[id*="username" i], input:not([type="password"]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"])'
+                );
+                if (!userInput) return 'NO_USER';
+
+                var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                function fill(el, val) {
+                    el.focus();
+                    nativeSetter.call(el, val);
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                    el.dispatchEvent(new Event('blur', { bubbles: true }));
+                }
+                fill(userInput, u);
+                fill(passInput, p);
+
+                var btn = findSubmitButton(form) || findSubmitButton(document);
+                if (btn && !btn.disabled) {
+                    window.__ehutechAutoLoginRan = true;
+                    setTimeout(function() { btn.click(); }, 300);
+                    return 'SUBMITTED';
+                }
+                return 'FILLED';
+            }
+
+            var first = tryFillAndSubmit();
+            if (first === 'SUBMITTED' || first === 'HAS_CAPTCHA') return first;
+
+            if (isSso || first === 'NO_FORM') {
+                var tries = 0;
+                var timer = setInterval(function() {
+                    tries++;
+                    var r = tryFillAndSubmit();
+                    if (r === 'SUBMITTED' || r === 'HAS_CAPTCHA' || tries >= 14) {
+                        clearInterval(timer);
+                    }
+                }, 300);
+                return 'WATCHING';
+            }
+            return first;
         })();
     """.trimIndent()
 }

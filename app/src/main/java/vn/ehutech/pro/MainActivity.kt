@@ -46,7 +46,6 @@ import vn.ehutech.pro.ui.components.StudentIdCardDialog
 import vn.ehutech.pro.ui.screens.AcademicsScreen
 import vn.ehutech.pro.ui.screens.AttendanceBottomSheet
 import vn.ehutech.pro.ui.screens.HomeScreen
-import vn.ehutech.pro.ui.screens.InAppPortalScreen
 import vn.ehutech.pro.ui.screens.LoginScreen
 import vn.ehutech.pro.ui.screens.ScheduleScreen
 import vn.ehutech.pro.ui.screens.UtilitiesScreen
@@ -97,21 +96,6 @@ class MainActivity : ComponentActivity() {
                         onLogin = { u, p -> viewModel.login(u, p) },
                         onDemo = { viewModel.loginDemo() },
                     )
-                } else if (state.inAppPortalUrl != null) {
-                    InAppPortalScreen(
-                        initialUrl = state.inAppPortalUrl!!,
-                        onOpenStudentQr = { viewModel.openStudentIdDialog(true) },
-                        onClose = { viewModel.openInAppPortal(null) },
-                    )
-                    if (state.showStudentIdDialog) {
-                        state.activeAccount?.let { acc ->
-                            StudentIdCardDialog(
-                                account = acc,
-                                gpa4 = state.gpaAnalysis?.cumulativeGpa4,
-                                onDismiss = { viewModel.openStudentIdDialog(false) },
-                            )
-                        }
-                    }
                 } else {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Box(modifier = Modifier.fillMaxSize()) {
@@ -125,7 +109,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSchedule = { viewModel.openSchedule(it) },
                                     onOpenAcademics = { viewModel.openAcademics(it) },
                                     onOpenUtilities = { viewModel.openUtilities(it) },
-                                    onOpenUrl = { viewModel.openInAppPortal(it) },
+                                    onOpenUrl = { openExternalUrl(it) },
                                 )
                                 MainTab.SCHEDULE -> ScheduleScreen(
                                     state = state,
@@ -156,13 +140,7 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     onSelectSubTab = { viewModel.openUtilities(it) },
                                     onSelectNoticeCategory = { viewModel.loadNotices(it, force = false) },
-                                    onOpenUrl = { url ->
-                                        if (url.endsWith(".apk", ignoreCase = true) || url.contains("github.com")) {
-                                            openExternalUrl(url)
-                                        } else {
-                                            viewModel.openInAppPortal(url)
-                                        }
-                                    },
+                                    onOpenUrl = { openExternalUrl(it) },
                                     onAddSv5tEvidence = { c, t -> viewModel.addSv5tEvidence(c, t) },
                                     onRemoveSv5tEvidence = { viewModel.removeSv5tEvidence(it) },
                                     onSelectCampus = { viewModel.setPreferredCampus(it) },

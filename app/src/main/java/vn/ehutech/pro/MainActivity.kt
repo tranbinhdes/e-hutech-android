@@ -115,9 +115,12 @@ class MainActivity : ComponentActivity() {
                         onDemo = { viewModel.loginDemo() },
                     )
                 } else if (state.inAppPortalUrl != null) {
+                    val acc = state.activeAccount
                     InAppPortalScreen(
                         initialUrl = state.inAppPortalUrl!!,
                         darkTheme = state.darkTheme,
+                        username = if (acc != null && !acc.isDemo) acc.username else "",
+                        password = if (acc != null && !acc.isDemo) acc.password else "",
                         onOpenStudentQr = { viewModel.openStudentIdDialog(true) },
                         onClose = { viewModel.openInAppPortal(null) },
                     )

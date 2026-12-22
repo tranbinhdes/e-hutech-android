@@ -1,7 +1,9 @@
 package vn.ehutech.pro.ui.screens
 
 import android.annotation.SuppressLint
+import android.net.Uri
 import android.webkit.CookieManager
+import org.json.JSONObject
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -72,12 +74,15 @@ private const val DESKTOP_CHROME_UA =
 fun InAppPortalScreen(
     initialUrl: String,
     darkTheme: Boolean,
+    username: String,
+    password: String,
     onOpenStudentQr: () -> Unit,
     onClose: () -> Unit,
 ) {
     var activeUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     var progress by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val autoLoginDoneHosts = remember { mutableSetOf<String>() }
 
     Column(
         modifier = Modifier
@@ -195,6 +200,21 @@ fun InAppPortalScreen(
                             if (!url.isNullOrBlank()) activeUrl = url
                             CookieManager.getInstance().flush()
                             view?.evaluateJavascript(buildUnifiedThemeJs(darkTheme), null)
+
+                            // Tự động điền & đăng nhập 1 lần duy nhất cho các cổng *.hutech.edu.vn dùng chung MSSV/mật khẩu
+                            val host = runCatching { Uri.parse(url ?: "").host?.lowercase() }.getOrNull().orEmpty()
+                            if (
+                                username.isNotBlank() &&
+                                password.isNotBlank() &&
+                                (host == "hutech.edu.vn" || host.endsWith(".hutech.edu.vn")) &&
+                                host !in autoLoginDoneHosts
+                            ) {
+                                view?.evaluateJavascript(buildSafeAutoLoginJs(username, password)) { res ->
+                                    if (res == "\"SUBMITTED\"") {
+                                        autoLoginDoneHosts.add(host)
+                                    }
+                                }
+                            }
                         }
                     }
                     webChromeClient = object : WebChromeClient() {
@@ -264,6 +284,45 @@ private fun buildUnifiedThemeJs(darkTheme: Boolean): String {
                 document.head.appendChild(st);
             }
             st.textContent = '$css';
+        })();
+    """.trimIndent()
+}
+
+/**
+ * Tự điền MSSV & mật khẩu tương thích React/Next.js/Blazor/ASP.NET trên các cổng *.hutech.edu.vn.
+ * Không tự bấm nếu trang có CAPTCHA.
+ */
+private fun buildSafeAutoLoginJs(username: String, password: String): String {
+    val uJson = JSONObject.quote(username)
+    val pJson = JSONObject.quote(password)
+    return """
+        (function() {
+            var u = $uJson;
+            var p = $pJson;
+            var passInput = document.querySelector('input[type="password"]');
+            if (!passInput) return 'NO_FORM';
+            if (document.querySelector('iframe[src*="recaptcha"], iframe[src*="turnstile"], .g-recaptcha, .h-captcha')) {
+                return 'HAS_CAPTCHA';
+            }
+            var form = passInput.closest('form') || document;
+            var userInput = form.querySelector('input[type="text"], input[type="email"], input[name*="user" i], input[name*="mssv" i], input[name*="email" i], input[id*="user" i]');
+            if (!userInput) return 'NO_USER';
+
+            var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            function fill(el, val) {
+                nativeSetter.call(el, val);
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            fill(userInput, u);
+            fill(passInput, p);
+
+            var btn = form.querySelector('button[type="submit"], input[type="submit"], button[class*="login" i], button[class*="submit" i]');
+            if (btn && !btn.disabled) {
+                setTimeout(function() { btn.click(); }, 350);
+                return 'SUBMITTED';
+            }
+            return 'FILLED';
         })();
     """.trimIndent()
 }

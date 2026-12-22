@@ -69,6 +69,7 @@ data class AppUiState(
     val attendanceFeedback: Pair<Boolean, String>? = null,
 
     val showStudentIdDialog: Boolean = false,
+    val inAppPortalUrl: String? = null,
 
     val noticeCategory: String = "daotao",
     val notices: List<PortalNotice> = emptyList(),
@@ -139,6 +140,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openStudentIdDialog(open: Boolean) {
         _uiState.update { it.copy(showStudentIdDialog = open) }
+    }
+
+    fun openInAppPortal(url: String?) {
+        _uiState.update { it.copy(inAppPortalUrl = url) }
     }
 
     fun openAddAccountDialog(open: Boolean) {
@@ -255,7 +260,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val examList = (examRes as? RepoResult.Success)?.data ?: _uiState.value.exams
             val gradeList = (gradeRes as? RepoResult.Success)?.data ?: _uiState.value.grades
             val semList = (semRes as? RepoResult.Success)?.data ?: _uiState.value.semesters
-            val gpa = if (gradeList.isNotEmpty()) AcademicAnalyzer.analyzeGrades(gradeList) else null
+            val activeSubjectCodes = scheduleList.map { it.subjectCode.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
+            val gpa = if (gradeList.isNotEmpty()) AcademicAnalyzer.analyzeGrades(gradeList, activeSubjectCodes) else null
 
             val firstSem = _uiState.value.selectedSemesterCode ?: semList.firstOrNull()?.code
             _uiState.update {

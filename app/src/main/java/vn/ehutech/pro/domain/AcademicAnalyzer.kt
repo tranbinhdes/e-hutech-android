@@ -86,19 +86,38 @@ object AcademicAnalyzer {
 
     private val validLetterGrades = setOf("A+", "A", "B+", "B", "C+", "C", "D+", "D", "F")
 
-    /** Phân biệt môn đã học xong/có điểm thật với môn đang học hoặc chưa có điểm thi. */
-    fun isCourseGraded(c: CourseGrade): Boolean {
-        val letter = c.letterGrade.trim().uppercase()
-        if (letter in validLetterGrades) return true
+    /**
+     * Phân biệt môn đã học xong/có điểm thật với môn đang học hoặc chưa có điểm thi.
+     * Đối chiếu thêm với `activeSubjectCodes` từ TKB: HUTECH thường điền tạm `F / 0.0` cho môn đang học chưa thi.
+     */
+    fun isCourseGraded(c: CourseGrade, activeSubjectCodes: Set<String> = emptySet()): Boolean {
+        val codeNorm = c.subjectCode.trim().uppercase()
         val exam = c.finalExam.trim()
-        if (exam.isNotBlank() && exam !in setOf("—", "-", "N/A", "null") && (c.score10 != null || c.score4 != null)) {
-            return true
+        val hasExamScore = exam.isNotBlank() && exam !in setOf("—", "-", "N/A", "null")
+        val letter = c.letterGrade.trim().uppercase()
+
+        // Nếu môn đang có trong TKB và chưa có điểm thi cuối kỳ (hoặc bị gắn tạm F / 0.0) -> Đang học!
+        if (codeNorm.isNotBlank() && codeNorm in activeSubjectCodes) {
+            if (!hasExamScore || (letter == "F" && (c.score10 ?: 0.0) == 0.0)) {
+                return false
+            }
         }
+
+        // Kể cả khi chưa tải TKB: điểm 0.0 + F nhưng chưa có điểm thi cuối kỳ -> chưa thi xong, không phải rớt
+        if (letter == "F" && (c.score10 ?: 0.0) == 0.0 && !hasExamScore) {
+            return false
+        }
+
+        if (letter in validLetterGrades) return true
+        if (hasExamScore && (c.score10 != null || c.score4 != null)) return true
         if ((c.score10 ?: 0.0) > 0.0 && (c.score4 ?: 0.0) > 0.0) return true
         return false
     }
 
-    fun analyzeGrades(semesters: List<SemesterGrades>): GpaAnalysis {
+    fun analyzeGrades(
+        semesters: List<SemesterGrades>,
+        activeSubjectCodes: Set<String> = emptySet(),
+    ): GpaAnalysis {
         var weighted4 = 0.0
         var weighted10 = 0.0
         var credits4 = 0
@@ -119,7 +138,7 @@ object AcademicAnalyzer {
 
             sem.courses.forEach { c ->
                 totalCourses++
-                if (!isCourseGraded(c)) {
+                if (!isCourseGraded(c, activeSubjectCodes)) {
                     inProgressCourses.add(c)
                     return@forEach
                 }

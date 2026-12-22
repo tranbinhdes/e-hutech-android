@@ -99,6 +99,18 @@ class AcademicAnalyzerTest {
             score4 = 0.0,
             letterGrade = "—",
         )
+        val activeF = vn.ehutech.pro.data.model.CourseGrade(
+            subjectCode = "ECO2011",
+            subjectName = "Đổi mới sáng tạo và tư duy khởi nghiệp",
+            credits = 3,
+            kt1 = "",
+            kt2 = "",
+            finalExam = "",
+            score10 = 0.0,
+            score4 = 0.0,
+            letterGrade = "F",
+        )
+        assertFalse(AcademicAnalyzer.isCourseGraded(activeF, setOf("ECO2011")))
         assertFalse(AcademicAnalyzer.isCourseGraded(ungraded))
         val sem = vn.ehutech.pro.data.model.SemesterGrades(
             semesterKey = "20252",
@@ -107,10 +119,10 @@ class AcademicAnalyzerTest {
             cumulativeGpa4 = null,
             earnedCredits = 0,
             cumulativeCredits = 0,
-            courses = listOf(ungraded),
+            courses = listOf(ungraded, activeF),
         )
-        val analysis = AcademicAnalyzer.analyzeGrades(listOf(sem))
-        assertEquals(1, analysis.inProgressCourses.size)
+        val analysis = AcademicAnalyzer.analyzeGrades(listOf(sem), setOf("ECO2011"))
+        assertEquals(2, analysis.inProgressCourses.size)
         assertEquals(0, analysis.lowCourses.size)
         assertEquals(0, analysis.retakeRoi.size)
     }

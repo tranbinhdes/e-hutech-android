@@ -72,6 +72,9 @@ fun AcademicsScreen(
     var selectedGradeSemKey by remember(state.grades) {
         mutableStateOf(state.grades.firstOrNull()?.semesterKey)
     }
+    val activeCodes = remember(state.schedule) {
+        state.schedule.map { it.subjectCode.trim().uppercase() }.toSet()
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -359,7 +362,7 @@ fun AcademicsScreen(
                     }
 
                     items(activeSem.courses) { course ->
-                        val graded = AcademicAnalyzer.isCourseGraded(course)
+                        val graded = AcademicAnalyzer.isCourseGraded(course, activeCodes)
                         val gradeColor = when {
                             !graded -> MaterialTheme.colorScheme.onSurfaceVariant
                             (course.score4 ?: 0.0) >= 3.5 -> HutechColors.Emerald

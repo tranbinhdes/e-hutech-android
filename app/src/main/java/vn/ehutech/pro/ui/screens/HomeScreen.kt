@@ -122,21 +122,7 @@ fun HomeScreen(
         }
     }
 
-    // 8 tiện ích học tập native 1 chạm
-    val nativeTools = remember(onOpenAttendance, onOpenSchedule, onOpenAcademics, onOpenUtilities) {
-        listOf(
-            QuickTile("Điểm danh", Icons.Rounded.QrCodeScanner, HutechColors.CobaltDark, onOpenAttendance),
-            QuickTile("TKB Tuần", Icons.Rounded.CalendarMonth, HutechColors.Sky) { onOpenSchedule(ScheduleSubTab.TIMETABLE) },
-            QuickTile("Bảng điểm", Icons.Rounded.School, HutechColors.Emerald) { onOpenAcademics(AcademicsSubTab.GRADES) },
-            QuickTile("GPA What-If", Icons.Rounded.AutoGraph, HutechColors.GoldDark) { onOpenAcademics(AcademicsSubTab.GPA) },
-            QuickTile("Lịch thi", Icons.AutoMirrored.Rounded.EventNote, HutechColors.Crimson) { onOpenSchedule(ScheduleSubTab.EXAMS) },
-            QuickTile("Học phần", Icons.Rounded.Groups, Color(0xFF06B6D4)) { onOpenAcademics(AcademicsSubTab.COURSES) },
-            QuickTile("Thông báo", Icons.Rounded.Campaign, HutechColors.Amber) { onOpenUtilities(UtilitiesSubTab.NOTICES) },
-            QuickTile("SV5T & ĐRL", Icons.Rounded.EmojiEvents, Color(0xFF22C55E)) { onOpenUtilities(UtilitiesSubTab.SV5T) },
-        )
-    }
-
-    // Dịch vụ Cổng Sinh viên (sinhvien.hutech.edu.vn/workspace)
+    // Dịch vụ Cổng Sinh viên (sinhvien.hutech.edu.vn/workspace) — không trùng với thanh điều hướng dưới
     val workspaceServices = remember(onOpenUrl) {
         listOf(
             QuickTile("Học phí", Icons.Rounded.AccountBalanceWallet, HutechColors.GoldDark) { onOpenUrl("https://hocvudientu.hutech.edu.vn") },
@@ -198,7 +184,6 @@ fun HomeScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SmallHeaderIconButton(Icons.Rounded.Badge, "Thẻ SV", onOpenStudentId)
                     SmallHeaderIconButton(
                         if (state.darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
                         "Giao diện",
@@ -392,25 +377,7 @@ fun HomeScreen(
             }
         }
 
-        // 5. Lưới 8 tiện ích học tập (4x2)
-        item {
-            SectionHeader(title = "Tiện ích học tập")
-            Spacer(Modifier.height(2.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                nativeTools.chunked(4).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        rowItems.forEach { tile ->
-                            TileCard(tile, Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. Không gian Sinh viên HUTECH (sinhvien.hutech.edu.vn/workspace) — 3x2
+        // 5. Không gian Sinh viên HUTECH (sinhvien.hutech.edu.vn/workspace) — 3x2
         item {
             SectionHeader(
                 title = "Dịch vụ Sinh viên",

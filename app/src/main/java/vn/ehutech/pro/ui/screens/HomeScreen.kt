@@ -20,7 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.EventNote
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -32,13 +35,13 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -53,7 +56,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import vn.ehutech.pro.data.model.HutechCampuses
 import vn.ehutech.pro.data.model.ScheduleSession
 import vn.ehutech.pro.domain.AcademicAnalyzer
 import vn.ehutech.pro.ui.AcademicsSubTab
@@ -70,9 +72,8 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-private data class QuickUtilityItem(
+private data class QuickTile(
     val title: String,
-    val subtitle: String,
     val icon: ImageVector,
     val tint: Color,
     val onClick: () -> Unit,
@@ -88,8 +89,7 @@ fun HomeScreen(
     onOpenSchedule: (ScheduleSubTab) -> Unit,
     onOpenAcademics: (AcademicsSubTab) -> Unit,
     onOpenUtilities: (UtilitiesSubTab) -> Unit,
-    onToggleReminder: (Boolean) -> Unit,
-    onSelectReminderMinutes: (Int) -> Unit,
+    onOpenUrl: (String) -> Unit,
 ) {
     val account = state.activeAccount ?: return
     val dateFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
@@ -112,8 +112,7 @@ fun HomeScreen(
     val upcomingExams14d = remember(state.exams) {
         state.exams.filter { it.daysUntil != null && it.daysUntil in 0..14 }
     }
-    val nearestExam = upcomingExams14d.firstOrNull() ?: state.exams.firstOrNull { (it.daysUntil ?: -1) >= 0 }
-    val campus = remember(state.preferredCampus) { HutechCampuses.findByName(state.preferredCampus) }
+    val gpa = state.gpaAnalysis
 
     val greeting = remember {
         when (LocalTime.now().hour) {
@@ -123,16 +122,29 @@ fun HomeScreen(
         }
     }
 
-    val utilities = remember(onOpenAttendance, onOpenSchedule, onOpenAcademics, onOpenUtilities) {
+    // 8 tiện ích học tập native 1 chạm
+    val nativeTools = remember(onOpenAttendance, onOpenSchedule, onOpenAcademics, onOpenUtilities) {
         listOf(
-            QuickUtilityItem("Điểm danh", "Mã 4 số / QR", Icons.Rounded.QrCodeScanner, HutechColors.CobaltDark, onOpenAttendance),
-            QuickUtilityItem("TKB Tuần", "Xuất .ics", Icons.Rounded.CalendarMonth, HutechColors.Sky) { onOpenSchedule(ScheduleSubTab.TIMETABLE) },
-            QuickUtilityItem("Bảng điểm", "Xuất Excel", Icons.Rounded.School, HutechColors.Emerald) { onOpenAcademics(AcademicsSubTab.GRADES) },
-            QuickUtilityItem("GPA What-If", "ROI cải thiện", Icons.Rounded.AutoGraph, HutechColors.GoldDark) { onOpenAcademics(AcademicsSubTab.GPA) },
-            QuickUtilityItem("Lịch thi", "Đếm ngược", Icons.AutoMirrored.Rounded.EventNote, HutechColors.Crimson) { onOpenSchedule(ScheduleSubTab.EXAMS) },
-            QuickUtilityItem("Học phần", "DS lớp & ĐD", Icons.Rounded.Groups, Color(0xFF06B6D4)) { onOpenAcademics(AcademicsSubTab.COURSES) },
-            QuickUtilityItem("Thông báo", "Web HUTECH", Icons.Rounded.Campaign, HutechColors.Amber) { onOpenUtilities(UtilitiesSubTab.NOTICES) },
-            QuickUtilityItem("SV5T & ĐRL", "Ước tính điểm", Icons.Rounded.EmojiEvents, Color(0xFF22C55E)) { onOpenUtilities(UtilitiesSubTab.SV5T) },
+            QuickTile("Điểm danh", Icons.Rounded.QrCodeScanner, HutechColors.CobaltDark, onOpenAttendance),
+            QuickTile("TKB Tuần", Icons.Rounded.CalendarMonth, HutechColors.Sky) { onOpenSchedule(ScheduleSubTab.TIMETABLE) },
+            QuickTile("Bảng điểm", Icons.Rounded.School, HutechColors.Emerald) { onOpenAcademics(AcademicsSubTab.GRADES) },
+            QuickTile("GPA What-If", Icons.Rounded.AutoGraph, HutechColors.GoldDark) { onOpenAcademics(AcademicsSubTab.GPA) },
+            QuickTile("Lịch thi", Icons.AutoMirrored.Rounded.EventNote, HutechColors.Crimson) { onOpenSchedule(ScheduleSubTab.EXAMS) },
+            QuickTile("Học phần", Icons.Rounded.Groups, Color(0xFF06B6D4)) { onOpenAcademics(AcademicsSubTab.COURSES) },
+            QuickTile("Thông báo", Icons.Rounded.Campaign, HutechColors.Amber) { onOpenUtilities(UtilitiesSubTab.NOTICES) },
+            QuickTile("SV5T & ĐRL", Icons.Rounded.EmojiEvents, Color(0xFF22C55E)) { onOpenUtilities(UtilitiesSubTab.SV5T) },
+        )
+    }
+
+    // Dịch vụ Cổng Sinh viên (sinhvien.hutech.edu.vn/workspace)
+    val workspaceServices = remember(onOpenUrl) {
+        listOf(
+            QuickTile("Học phí", Icons.Rounded.AccountBalanceWallet, HutechColors.GoldDark) { onOpenUrl("https://hocvudientu.hutech.edu.vn") },
+            QuickTile("Đánh giá ĐRL", Icons.Rounded.EmojiEvents, HutechColors.Emerald) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
+            QuickTile("Khảo sát", Icons.AutoMirrored.Rounded.Assignment, HutechColors.Sky) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
+            QuickTile("Xác nhận SV", Icons.Rounded.VerifiedUser, HutechColors.CobaltDark) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
+            QuickTile("ĐKHP", Icons.Rounded.CalendarMonth, HutechColors.Amber) { onOpenUrl("https://dkhp.hutech.edu.vn") },
+            QuickTile("LMS / Thư viện", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF06B6D4)) { onOpenUrl("https://lib.hutech.edu.vn") },
         )
     }
 
@@ -142,9 +154,9 @@ fun HomeScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 1. Header Sinh viên + Trạng thái API + Nút Thẻ SV & Theme
+        // 1. Header Sinh viên
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -186,10 +198,10 @@ fun HomeScreen(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SmallHeaderIconButton(Icons.Rounded.Badge, "Thẻ SV số", onOpenStudentId)
+                    SmallHeaderIconButton(Icons.Rounded.Badge, "Thẻ SV", onOpenStudentId)
                     SmallHeaderIconButton(
                         if (state.darkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        "Đổi giao diện",
+                        "Giao diện",
                         onToggleTheme,
                     )
                     SmallHeaderIconButton(Icons.Rounded.Refresh, "Làm mới", onRefresh)
@@ -197,20 +209,20 @@ fun HomeScreen(
             }
         }
 
-        // 2. Hero Card — Tiết học tiếp theo / Hôm nay + Nút Điểm Danh 1 Chạm
+        // 2. Hero Card: Tiết tiếp theo + Quét QR Điểm danh + QR Thư viện
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(26.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.linearGradient(
                             listOf(Color(0xFF0A2A66), Color(0xFF0057D9), Color(0xFF14429E)),
                         ),
                     )
-                    .padding(18.dp),
+                    .padding(16.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -225,12 +237,12 @@ fun HomeScreen(
                                 color = HutechColors.GoldDark,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
                         Text(
                             text = "${todaySessions.size} buổi hôm nay",
-                            color = Color.White.copy(alpha = 0.8f),
+                            color = Color.White.copy(alpha = 0.85f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -238,25 +250,25 @@ fun HomeScreen(
 
                     val next = nextSessionInfo.session
                     if (next != null) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = next.subjectName,
                                 color = Color.White,
-                                fontSize = 19.sp,
+                                fontSize = 18.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "${next.startTime} – ${next.endTime}  •  Phòng ${next.room}  •  Tiết ${next.startPeriod}–${next.startPeriod + next.numPeriods - 1}",
-                                color = Color.White.copy(alpha = 0.9f),
+                                color = Color.White.copy(alpha = 0.92f),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
                             )
                             if (next.lecturer.isNotBlank()) {
                                 Text(
                                     text = "GV: ${next.lecturer}",
-                                    color = Color.White.copy(alpha = 0.75f),
+                                    color = Color.White.copy(alpha = 0.78f),
                                     fontSize = 12.sp,
                                 )
                             }
@@ -265,7 +277,7 @@ fun HomeScreen(
                         Text(
                             text = "Hôm nay không có tiết học",
                             color = Color.White,
-                            fontSize = 18.sp,
+                            fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -285,7 +297,7 @@ fun HomeScreen(
                         ) {
                             Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Điểm danh ngay", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                            Text("Điểm danh QR", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                         }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
@@ -309,148 +321,40 @@ fun HomeScreen(
             }
         }
 
-        // 3. Bento Metric Row (2 cột: GPA Tích lũy + Lịch thi sắp tới)
+        // 3. Hàng 3 chỉ số học tập gọn (GPA • Tín chỉ • Lịch thi)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val gpa = state.gpaAnalysis
-                BentoCard(
+                CompactMetricCard(
+                    label = "GPA Hệ 4",
+                    value = gpa?.let { "%.2f".format(it.cumulativeGpa4) } ?: "—",
+                    sub = gpa?.classification ?: "",
+                    accent = HutechColors.Emerald,
                     modifier = Modifier.weight(1f),
                     onClick = { onOpenAcademics(AcademicsSubTab.GPA) },
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("GPA Tích lũy", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Icon(Icons.Rounded.AutoGraph, contentDescription = null, tint = HutechColors.Emerald, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = gpa?.let { "%.2f".format(it.cumulativeGpa4) } ?: "—",
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        StatusPill(
-                            text = gpa?.classification ?: "Chưa tải",
-                            color = if ((gpa?.cumulativeGpa4 ?: 0.0) >= 3.2) HutechColors.Emerald else HutechColors.GoldDark,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "${gpa?.earnedCredits ?: 0} tín chỉ đạt",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                BentoCard(
+                )
+                CompactMetricCard(
+                    label = "Tín chỉ đạt",
+                    value = "${gpa?.earnedCredits ?: 0}",
+                    sub = if ((gpa?.inProgressCourses?.size ?: 0) > 0) "${gpa?.inProgressCourses?.size} đang học" else "Tích lũy",
+                    accent = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenAcademics(AcademicsSubTab.GRADES) },
+                )
+                CompactMetricCard(
+                    label = "Thi 14 ngày",
+                    value = "${upcomingExams14d.size}",
+                    sub = upcomingExams14d.firstOrNull()?.daysUntil?.let { "Còn ${it}n" } ?: "Trống",
+                    accent = if (upcomingExams14d.isNotEmpty()) HutechColors.Crimson else HutechColors.Emerald,
                     modifier = Modifier.weight(1f),
                     onClick = { onOpenSchedule(ScheduleSubTab.EXAMS) },
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("Lịch thi 14 ngày", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Icon(Icons.AutoMirrored.Rounded.EventNote, contentDescription = null, tint = HutechColors.Crimson, modifier = Modifier.size(18.dp))
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = "${upcomingExams14d.size} môn",
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    if (nearestExam != null) {
-                        StatusPill(
-                            text = "Còn ${nearestExam.daysUntil ?: 0} ngày",
-                            color = if ((nearestExam.daysUntil ?: 99) <= 5) HutechColors.Crimson else HutechColors.Amber,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = nearestExam.subjectName,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        StatusPill("An toàn", HutechColors.Emerald)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = "Chưa có lịch thi gần",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                )
             }
         }
 
-        // 4. Lưới 8 Tiện Ích Cần Dùng Nhất Ngay Trên Trang Chủ (4x2)
-        item {
-            SectionHeader(title = "Tiện ích nhanh 1 chạm")
-            Spacer(Modifier.height(4.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                utilities.chunked(4).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        rowItems.forEach { util ->
-                            Surface(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .clickable(onClick = util.onClick),
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .background(util.tint.copy(alpha = 0.14f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(util.icon, contentDescription = util.title, tint = util.tint, modifier = Modifier.size(21.dp))
-                                    }
-                                    Text(
-                                        text = util.title,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 5. Lịch học hôm nay (Timeline nhanh)
+        // 4. Lịch học hôm nay (hiện ngay trên đầu nếu có tiết)
         if (todaySessions.isNotEmpty()) {
             item {
                 SectionHeader(
@@ -468,21 +372,16 @@ fun HomeScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "${session.startTime} – ${session.endTime}",
+                                        text = "${session.startTime} – ${session.endTime} • Tiết ${session.startPeriod}–${session.startPeriod + session.numPeriods - 1}",
                                         color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
                                     )
                                     Text(
                                         text = session.subjectName,
                                         style = MaterialTheme.typography.titleMedium,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "Mã HP: ${session.subjectCode} • Tiết ${session.startPeriod}–${session.startPeriod + session.numPeriods - 1}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 StatusPill(session.room, HutechColors.CobaltDark)
@@ -491,6 +390,109 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+
+        // 5. Lưới 8 tiện ích học tập (4x2)
+        item {
+            SectionHeader(title = "Tiện ích học tập")
+            Spacer(Modifier.height(2.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                nativeTools.chunked(4).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rowItems.forEach { tile ->
+                            TileCard(tile, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Không gian Sinh viên HUTECH (sinhvien.hutech.edu.vn/workspace) — 3x2
+        item {
+            SectionHeader(
+                title = "Dịch vụ Sinh viên",
+                actionLabel = "Mở Workspace",
+                onAction = { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
+            )
+            Spacer(Modifier.height(2.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                workspaceServices.chunked(3).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        rowItems.forEach { tile ->
+                            TileCard(tile, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactMetricCard(
+    label: String,
+    value: String,
+    sub: String,
+    accent: Color,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(label, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(value, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1)
+            if (sub.isNotBlank()) {
+                Text(sub, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TileCard(tile: QuickTile, modifier: Modifier) {
+    Surface(
+        modifier = modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = tile.onClick),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 11.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(tile.tint.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(tile.icon, contentDescription = tile.title, tint = tile.tint, modifier = Modifier.size(20.dp))
+            }
+            Text(
+                text = tile.title,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -501,10 +503,10 @@ private fun SmallHeaderIconButton(icon: ImageVector, desc: String, onClick: () -
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        modifier = Modifier.size(40.dp),
+        modifier = Modifier.size(38.dp),
     ) {
         IconButton(onClick = onClick) {
-            Icon(icon, contentDescription = desc, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = desc, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(19.dp))
         }
     }
 }
@@ -527,16 +529,16 @@ private fun findNextSession(
         val end = runCatching { LocalDateTime.of(d, LocalTime.parse(s.endTime, timeFmt)) }.getOrNull() ?: continue
         if (now.isBefore(start)) {
             val mins = Duration.between(now, start).toMinutes()
-            val label = if (mins >= 60) "Bắt đầu sau ${mins / 60}g ${mins % 60}p" else "Bắt đầu sau $mins phút"
+            val label = if (mins >= 60) "Sau ${mins / 60}g ${mins % 60}p" else "Sau $mins phút"
             return NextSessionInfo("SẮP VÀO LỚP • $label", s)
         }
         if (!now.isAfter(end)) {
-            return NextSessionInfo("ĐANG DIỄN RA NGAY BÂY GIỜ", s)
+            return NextSessionInfo("ĐANG DIỄN RA", s)
         }
     }
     val tmr = tomorrowSessions.firstOrNull()
     if (tmr != null) {
         return NextSessionInfo("NGÀY MAI • ${AcademicAnalyzer.dayLabel(tmr.dayOfWeek)}", tmr)
     }
-    return NextSessionInfo("HÔM NAY THẢNH THƠI", null)
+    return NextSessionInfo("HÔM NAY", null)
 }

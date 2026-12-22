@@ -109,12 +109,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSchedule = { viewModel.openSchedule(it) },
                                     onOpenAcademics = { viewModel.openAcademics(it) },
                                     onOpenUtilities = { viewModel.openUtilities(it) },
-                                    onToggleReminder = { enabled ->
-                                        viewModel.updateReminderSettings(state.reminderSettings.copy(enabled = enabled))
-                                    },
-                                    onSelectReminderMinutes = { mins ->
-                                        viewModel.updateReminderSettings(state.reminderSettings.copy(minutesBefore = mins))
-                                    },
+                                    onOpenUrl = { openExternalUrl(it) },
                                 )
                                 MainTab.SCHEDULE -> ScheduleScreen(
                                     state = state,

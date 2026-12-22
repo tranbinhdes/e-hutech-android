@@ -266,6 +266,23 @@ fun AcademicsScreen(
                         }
                     }
 
+                    // Môn đang học / chưa có điểm thi (tách riêng, không đánh giá nhầm)
+                    if (gpa.inProgressCourses.isNotEmpty()) {
+                        item {
+                            BentoCard(modifier = Modifier.fillMaxWidth()) {
+                                Text("Đang học / Chưa có điểm (${gpa.inProgressCourses.size})", style = MaterialTheme.typography.titleMedium)
+                                Spacer(Modifier.height(6.dp))
+                                gpa.inProgressCourses.forEach { c ->
+                                    Text(
+                                        text = "• ${c.subjectName} (${c.credits} TC)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Low Courses Warning
                     if (gpa.lowCourses.isNotEmpty()) {
                         item {

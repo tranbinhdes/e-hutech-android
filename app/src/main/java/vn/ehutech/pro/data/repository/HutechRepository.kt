@@ -258,64 +258,135 @@ class HutechRepository(
         return direct.ifBlank { null }
     }
 
+    private data class LecturerEntry(
+        val name: String,
+        val staffCode: String,
+        val birthYear2: String?,
+    )
+
     private fun parseTimetable(raw: String): List<ScheduleSession> = runCatching {
         val arr = JSONArray(raw)
-        buildList {
-            for (i in 0 until arr.length()) {
-                val subj = arr.optJSONObject(i) ?: continue
-                val code = subj.optString("ma_hp", "N/A")
-                val name = subj.optString("ten_hp", "Môn học")
-                val group = subj.optString("nhom_to", subj.optString("nhom", ""))
-                val subjCredits = subj.optString("so_tc", subj.optString("so_tin_chi", "")).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
-                val subjGvList = extractLecturers(subj)
-                val details = subj.optJSONArray("chi_tiet_tkb") ?: continue
-                for (j in 0 until details.length()) {
-                    val d = details.optJSONObject(j) ?: continue
-                    val dateStr = d.optString("ngay_hoc", "")
-                    if (dateStr.isBlank()) continue
-                    val thu = d.optInt("thu", 2)
-                    val startP = d.optInt("tiet_bd", 1)
-                    val numP = d.optInt("so_tiet", 3)
-                    val detailGvList = extractLecturers(d).ifEmpty { subjGvList }
-                    val credits = d.optString("so_tc", d.optString("so_tin_chi", "")).takeIf { it.isNotBlank() && it != "null" } ?: subjCredits
-                    val apiStart = d.optString("gio_bd", "").takeIf { it.isNotBlank() && it != "null" }?.let { normalizeTimeHhMm(it) }
-                    val apiEnd = d.optString("gio_kt", "").takeIf { it.isNotBlank() && it != "null" }?.let { normalizeTimeHhMm(it) }
-                    add(
-                        ScheduleSession(
-                            subjectCode = code,
-                            subjectName = name,
-                            group = group,
-                            dateStr = dateStr,
-                            dayOfWeek = thu,
-                            startPeriod = startP,
-                            numPeriods = numP,
-                            startTime = apiStart ?: AcademicAnalyzer.periodToStartTime(startP),
-                            endTime = apiEnd ?: AcademicAnalyzer.periodToEndTime(startP, numP),
-                            room = d.optString("phong_hoc", "—").ifBlank { "—" },
-                            lecturer = detailGvList.joinToString(", "),
-                            lecturers = detailGvList,
-                            credits = credits,
-                        ),
-                    )
+        data class RawSession(
+            val subjectCode: String,
+            val subjectName: String,
+            val group: String,
+            val dateStr: String,
+            val dayOfWeek: Int,
+            val startPeriod: Int,
+            val numPeriods: Int,
+            val startTime: String,
+            val endTime: String,
+            val room: String,
+            val lecturerEntries: List<LecturerEntry>,
+            val credits: String,
+        )
+
+        val rawSessions = mutableListOf<RawSession>()
+        val nameToCodes = mutableMapOf<String, MutableSet<String>>()
+
+        for (i in 0 until arr.length()) {
+            val subj = arr.optJSONObject(i) ?: continue
+            val code = subj.optString("ma_hp", "N/A")
+            val name = subj.optString("ten_hp", "Môn học")
+            val group = subj.optString("nhom_to", subj.optString("nhom", ""))
+            val subjCredits = subj.optString("so_tc", subj.optString("so_tin_chi", "")).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+            val subjGvList = extractLecturerEntries(subj)
+            val details = subj.optJSONArray("chi_tiet_tkb") ?: continue
+            for (j in 0 until details.length()) {
+                val d = details.optJSONObject(j) ?: continue
+                val dateStr = d.optString("ngay_hoc", "")
+                if (dateStr.isBlank()) continue
+                val thu = d.optInt("thu", 2)
+                val startP = d.optInt("tiet_bd", 1)
+                val numP = d.optInt("so_tiet", 3)
+                val detailGvList = extractLecturerEntries(d).ifEmpty { subjGvList }
+                detailGvList.forEach { entry ->
+                    if (entry.staffCode.isNotBlank()) {
+                        nameToCodes.getOrPut(entry.name.lowercase()) { mutableSetOf() }.add(entry.staffCode.uppercase())
+                    }
                 }
+                val credits = d.optString("so_tc", d.optString("so_tin_chi", "")).takeIf { it.isNotBlank() && it != "null" } ?: subjCredits
+                val apiStart = d.optString("gio_bd", "").takeIf { it.isNotBlank() && it != "null" }?.let { normalizeTimeHhMm(it) }
+                val apiEnd = d.optString("gio_kt", "").takeIf { it.isNotBlank() && it != "null" }?.let { normalizeTimeHhMm(it) }
+                rawSessions.add(
+                    RawSession(
+                        subjectCode = code,
+                        subjectName = name,
+                        group = group,
+                        dateStr = dateStr,
+                        dayOfWeek = thu,
+                        startPeriod = startP,
+                        numPeriods = numP,
+                        startTime = apiStart ?: AcademicAnalyzer.periodToStartTime(startP),
+                        endTime = apiEnd ?: AcademicAnalyzer.periodToEndTime(startP, numP),
+                        room = d.optString("phong_hoc", "—").ifBlank { "—" },
+                        lecturerEntries = detailGvList,
+                        credits = credits,
+                    ),
+                )
             }
+        }
+
+        // Chỉ gắn biệt danh 2 số cuối năm sinh khi có từ 2 giảng viên khác mã trùng họ tên
+        val duplicateNames = nameToCodes.filterValues { it.size > 1 }.keys
+        rawSessions.map { r ->
+            val formattedLecturers = r.lecturerEntries.map { entry ->
+                if (entry.name.lowercase() in duplicateNames && !entry.birthYear2.isNullOrBlank()) {
+                    "${entry.name} (${entry.birthYear2})"
+                } else {
+                    entry.name
+                }
+            }.distinct()
+            ScheduleSession(
+                subjectCode = r.subjectCode,
+                subjectName = r.subjectName,
+                group = r.group,
+                dateStr = r.dateStr,
+                dayOfWeek = r.dayOfWeek,
+                startPeriod = r.startPeriod,
+                numPeriods = r.numPeriods,
+                startTime = r.startTime,
+                endTime = r.endTime,
+                room = r.room,
+                lecturer = formattedLecturers.joinToString(", "),
+                lecturers = formattedLecturers,
+                credits = r.credits,
+            )
         }
     }.getOrDefault(emptyList())
 
-    private fun extractLecturers(obj: JSONObject): List<String> {
-        val list = mutableListOf<String>()
+    private fun extractLecturerEntries(obj: JSONObject): List<LecturerEntry> {
+        val list = mutableListOf<LecturerEntry>()
+        fun toEntry(item: JSONObject): LecturerEntry? {
+            val n = item.optString(
+                "ho_ten",
+                item.optString("ten_gv", item.optString("ten_giang_vien", item.optString("name", ""))),
+            ).trim()
+            if (n.isBlank() || n == "null") return null
+
+            val birthYearRaw = item.optString("nam_sinh", item.optString("ngay_sinh", "")).trim()
+            val yyFromBirth = if (birthYearRaw.isNotBlank() && birthYearRaw != "null") {
+                Regex("(\\d{2})$").find(birthYearRaw)?.groupValues?.getOrNull(1)
+            } else null
+
+            val staffCode = item.optString("ma_nhan_vien", item.optString("ma_gv", "")).trim().takeIf { it != "null" }.orEmpty()
+            val yyFromCode = if (staffCode.length >= 6) {
+                Regex("(\\d{2})$").find(staffCode)?.groupValues?.getOrNull(1)
+            } else null
+
+            return LecturerEntry(
+                name = n,
+                staffCode = staffCode,
+                birthYear2 = yyFromBirth ?: yyFromCode,
+            )
+        }
+
         fun parseJsonArray(a: JSONArray) {
             for (k in 0 until a.length()) {
                 val item = a.opt(k)
                 when (item) {
-                    is JSONObject -> {
-                        val n = item.optString(
-                            "ho_ten",
-                            item.optString("ten_gv", item.optString("ten_giang_vien", item.optString("name", ""))),
-                        ).trim()
-                        if (n.isNotBlank() && n != "null") list.add(n)
-                    }
-                    is String -> if (item.isNotBlank() && item != "null") list.add(item.trim())
+                    is JSONObject -> toEntry(item)?.let { list.add(it) }
+                    is String -> if (item.isNotBlank() && item != "null") list.add(LecturerEntry(item.trim(), "", null))
                 }
             }
         }
@@ -323,23 +394,23 @@ class HutechRepository(
             val a = obj.optJSONArray(arrKey)
             if (a != null) parseJsonArray(a)
         }
-        if (list.isNotEmpty()) return list.distinct()
+        if (list.isNotEmpty()) return list.distinctBy { "${it.name.lowercase()}_${it.staffCode.uppercase()}" }
 
         val rawStr = obj.optString("ten_gv", obj.optString("giang_vien", obj.optString("ho_ten_gv", ""))).trim()
         if (rawStr.isBlank() || rawStr == "null") return emptyList()
         if (rawStr.startsWith("[")) {
             runCatching { parseJsonArray(JSONArray(rawStr)) }
-            if (list.isNotEmpty()) return list.distinct()
+            if (list.isNotEmpty()) return list.distinctBy { "${it.name.lowercase()}_${it.staffCode.uppercase()}" }
         }
         if (rawStr.startsWith("{")) {
-            runCatching {
-                val o = JSONObject(rawStr)
-                val n = o.optString("ho_ten", o.optString("ten_gv", o.optString("name", ""))).trim()
-                if (n.isNotBlank()) list.add(n)
-            }
-            if (list.isNotEmpty()) return list.distinct()
+            runCatching { toEntry(JSONObject(rawStr))?.let { list.add(it) } }
+            if (list.isNotEmpty()) return list.distinctBy { "${it.name.lowercase()}_${it.staffCode.uppercase()}" }
         }
-        return rawStr.split(",", ";", "\n", "|").map { it.trim() }.filter { it.isNotBlank() && !it.startsWith("{") && !it.startsWith("[") }.distinct()
+        return rawStr.split(",", ";", "\n", "|")
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.startsWith("{") && !it.startsWith("[") }
+            .distinct()
+            .map { LecturerEntry(it, "", null) }
     }
 
     private fun normalizeTimeHhMm(raw: String): String {

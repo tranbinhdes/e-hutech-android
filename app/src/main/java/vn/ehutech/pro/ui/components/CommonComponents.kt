@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Card
@@ -38,7 +41,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.MultiFormatWriter
@@ -264,9 +270,10 @@ private fun NavTabItem(
 }
 
 /**
- * Thẻ Sinh Viên Số (mở nhanh 1 chạm từ Trang Chủ để quét cổng Thư Viện HUTECH).
- * - Sinh mã QR chuẩn ISO/IEC 18004 thật bằng ZXing chứa đúng chuỗi MSSV (giống 100% thẻ cứng HUTECH).
- * - Tự động tăng độ sáng màn hình lên tối đa khi mở thẻ và trả về mức cũ khi đóng.
+ * Thẻ Sinh Viên Số:
+ * - Tab `QR`: tối giản chỉ có tiêu đề "Thẻ sinh viên" và mã QR thật (ISO/IEC 18004) để quét nhanh.
+ * - Tab `Thẻ`: giả lập bố cục phôi thẻ sinh viên HUTECH ngang gọn gàng kèm mã QR góc phải.
+ * - Tự động tăng độ sáng màn hình lên tối đa khi mở và trả về mức cũ khi đóng.
  */
 @Composable
 fun StudentIdCardDialog(
@@ -292,102 +299,274 @@ fun StudentIdCardDialog(
         }
     }
 
+    var selectedTab by remember { mutableStateOf(0) } // 0 = QR, 1 = Thẻ
     val qrBitmap = remember(account.username) { generateRealQrBitmap(account.username, 512) }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
         Card(
-            shape = RoundedCornerShape(26.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
         ) {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            listOf(Color(0xFF0A2A66), Color(0xFF0057D9), Color(0xFF0A3A8A)),
-                        ),
-                    )
-                    .padding(20.dp),
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column {
-                            Text(
-                                "THẺ SINH VIÊN • VÀO THƯ VIỆN",
-                                color = HutechColors.GoldDark,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.1.sp,
-                            )
-                            Text(
-                                "ĐẠI HỌC CÔNG NGHỆ TP.HCM (HUTECH)",
-                                color = Color.White.copy(alpha = 0.85f),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        IconButton(onClick = onDismiss) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Đóng", tint = Color.White)
-                        }
-                    }
-
+                // Header: "Thẻ sinh viên" + tab switcher QR | Thẻ + nút đóng
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
-                        text = account.fullName.uppercase(),
-                        color = Color.White,
-                        fontSize = 20.sp,
+                        text = "Thẻ sinh viên",
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        IdBadge("MSSV", account.username)
-                        if (account.classCode.isNotBlank()) IdBadge("LỚP", account.classCode)
-                        if (gpa4 != null && gpa4 > 0.0) IdBadge("GPA", "%.2f".format(gpa4))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            IdTabChip("QR", selectedTab == 0) { selectedTab = 0 }
+                            IdTabChip("Thẻ", selectedTab == 1) { selectedTab = 1 }
+                        }
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Đóng",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
+                }
 
-                    if (account.faculty.isNotBlank()) {
-                        Text(
-                            text = account.faculty,
-                            color = Color.White.copy(alpha = 0.9f),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    if (account.cohort.isNotBlank()) {
-                        Text(
-                            text = account.cohort,
-                            color = Color.White.copy(alpha = 0.72f),
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-
-                    // Mã QR chuẩn ISO/IEC 18004 thật (đúng định dạng MSSV trên thẻ cứng HUTECH)
+                if (selectedTab == 0) {
+                    // Tab QR tối giản: chỉ hiện mã QR thật
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(20.dp),
                         color = Color.White,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                        border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(
-                            modifier = Modifier.padding(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp, horizontal = 16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             if (qrBitmap != null) {
                                 Image(
                                     bitmap = qrBitmap.asImageBitmap(),
-                                    contentDescription = "Mã QR Thẻ Sinh Viên ${account.username}",
+                                    contentDescription = "Thẻ sinh viên ${account.username}",
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(188.dp),
+                                    modifier = Modifier.size(224.dp),
                                 )
                             }
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(10.dp))
                             Text(
                                 text = account.username,
                                 color = Color(0xFF0F172A),
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 15.sp,
+                                fontSize = 16.sp,
                                 letterSpacing = 1.6.sp,
+                            )
+                        }
+                    }
+                } else {
+                    // Tab Thẻ: giả lập phôi thẻ sinh viên HUTECH ngang (tỉ lệ 1.586:1)
+                    SimulatedStudentIdCard(
+                        account = account,
+                        qrBitmap = qrBitmap,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IdTabChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+        border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)) else null,
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+        )
+    }
+}
+
+@Composable
+private fun SimulatedStudentIdCard(
+    account: SavedAccount,
+    qrBitmap: Bitmap?,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.586f),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
+        shadowElevation = 4.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFFEFF6FF), Color(0xFFFFFFFF), Color(0xFFDBEAFE)),
+                    ),
+                )
+                .padding(14.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                // Header phôi thẻ HUTECH
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF0057D9)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.School,
+                            contentDescription = null,
+                            tint = Color(0xFFFACC15),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "HUTECH",
+                            color = Color(0xFF0284C7),
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.8.sp,
+                            lineHeight = 18.sp,
+                        )
+                        Text(
+                            text = "Đại học Công nghệ Tp.HCM",
+                            color = Color(0xFFDC2626),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 12.sp,
+                        )
+                    }
+                }
+
+                // Tiêu đề THẺ SINH VIÊN
+                Text(
+                    text = "THẺ SINH VIÊN",
+                    color = Color(0xFF0369A1),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.6.sp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                )
+
+                // Thân thẻ: Ảnh thẻ bên trái | Thông tin SV ở giữa | QR góc phải
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    // Khung ảnh thẻ nền xanh
+                    Box(
+                        modifier = Modifier
+                            .width(62.dp)
+                            .height(82.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF0284C7)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Person,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(40.dp),
+                        )
+                    }
+
+                    // Thông tin chính
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Họ tên:",
+                            color = Color(0xFF334155),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 10.sp,
+                        )
+                        Text(
+                            text = account.fullName.uppercase(),
+                            color = Color(0xFF0F172A),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            lineHeight = 13.sp,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        CardInfoLine("MSSV:", account.username)
+                        if (account.classCode.isNotBlank()) {
+                            CardInfoLine("Lớp:", account.classCode)
+                        }
+                        if (account.cohort.isNotBlank()) {
+                            CardInfoLine("Khóa:", account.cohort)
+                        }
+                    }
+
+                    // Mã QR nhỏ góc dưới phải giống thẻ thật
+                    if (qrBitmap != null) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = Color.White,
+                            border = BorderStroke(0.5.dp, Color(0xFFCBD5E1)),
+                        ) {
+                            Image(
+                                bitmap = qrBitmap.asImageBitmap(),
+                                contentDescription = "QR ${account.username}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .padding(3.dp),
                             )
                         }
                     }
@@ -398,15 +577,24 @@ fun StudentIdCardDialog(
 }
 
 @Composable
-private fun IdBadge(label: String, value: String) {
-    Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = Color.White.copy(alpha = 0.14f),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text(label, color = Color.White.copy(alpha = 0.7f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-            Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
+private fun CardInfoLine(label: String, value: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            text = label,
+            color = Color(0xFF334155),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 12.sp,
+        )
+        Text(
+            text = value,
+            color = Color(0xFF0F172A),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            lineHeight = 12.sp,
+        )
     }
 }
 

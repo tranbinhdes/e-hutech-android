@@ -364,13 +364,11 @@ object ReminderScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        runCatching {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                nextBrief.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                pi,
-            )
-        }
+        scheduleExactCompat(
+            alarmManager,
+            nextBrief.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            pi,
+        )
     }
 
     fun cancelAll(context: Context) {
@@ -402,8 +400,19 @@ object ReminderScheduler {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        scheduleExactCompat(alarmManager, triggerAtMs, pi)
+    }
+
+    private fun scheduleExactCompat(alarmManager: AlarmManager, triggerAtMs: Long, pi: PendingIntent) {
         runCatching {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+            val canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
+            if (canExact) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+            }
+        }.onFailure {
+            runCatching { alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi) }
         }
     }
 

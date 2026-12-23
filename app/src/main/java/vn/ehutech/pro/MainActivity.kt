@@ -162,6 +162,7 @@ class MainActivity : ComponentActivity() {
                         darkTheme = state.darkTheme,
                         username = if (acc != null && !acc.isDemo) acc.username else "",
                         password = if (acc != null && !acc.isDemo) acc.password else "",
+                        sv5tEvidences = state.sv5tEvidences,
                         onAutoSaveTheory = { title, content -> viewModel.addStudyNote(title, content) },
                         onOpenStudentQr = { viewModel.openStudentIdDialog(true) },
                         onClose = { viewModel.openInAppPortal(null) },
@@ -237,7 +238,7 @@ class MainActivity : ComponentActivity() {
                                             viewModel.openInAppPortal(url)
                                         }
                                     },
-                                    onAddSv5tEvidence = { c, t -> viewModel.addSv5tEvidence(c, t) },
+                                    onAddSv5tEvidence = { c, t, d, p -> viewModel.addSv5tEvidence(c, t, d, p) },
                                     onRemoveSv5tEvidence = { viewModel.removeSv5tEvidence(it) },
                                     onSelectCampus = { viewModel.setPreferredCampus(it) },
                                     onSwitchAccount = { viewModel.switchAccount(it) },

@@ -222,3 +222,12 @@ data class DrlEstimate(
     val gapTo90: Int,
     val rankLabel: String,
 )
+
+data class Sv5tEvidence(
+    val id: String,
+    val criterion: String,
+    val title: String,
+    val eventDate: String = "",
+    val photoPath: String = "",
+    val createdAtMs: Long = System.currentTimeMillis(),
+)

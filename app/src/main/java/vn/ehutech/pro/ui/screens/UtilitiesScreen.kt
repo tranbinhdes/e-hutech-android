@@ -1,9 +1,17 @@
 package vn.ehutech.pro.ui.screens
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,16 +29,25 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PersonAdd
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -44,16 +61,31 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import vn.ehutech.pro.data.local.Sv5tPhotoStore
 import vn.ehutech.pro.data.model.HutechCampuses
+import vn.ehutech.pro.data.model.Sv5tEvidence
 import vn.ehutech.pro.data.remote.HutechPortalClient
 import vn.ehutech.pro.domain.AcademicAnalyzer
 import vn.ehutech.pro.ui.AppUiState
@@ -62,6 +94,7 @@ import vn.ehutech.pro.ui.components.BentoCard
 import vn.ehutech.pro.ui.components.SectionHeader
 import vn.ehutech.pro.ui.components.StatusPill
 import vn.ehutech.pro.ui.theme.HutechColors
+import java.io.File
 
 @Composable
 fun UtilitiesScreen(
@@ -69,8 +102,8 @@ fun UtilitiesScreen(
     onSelectSubTab: (UtilitiesSubTab) -> Unit,
     onSelectNoticeCategory: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
-    onAddSv5tEvidence: (String, String) -> Unit,
-    onRemoveSv5tEvidence: (Int) -> Unit,
+    onAddSv5tEvidence: (String, String, String, String) -> Unit,
+    onRemoveSv5tEvidence: (String) -> Unit,
     onSelectCampus: (String) -> Unit,
     onSwitchAccount: (String) -> Unit,
     onLogoutAccount: (String) -> Unit,
@@ -79,8 +112,82 @@ fun UtilitiesScreen(
     onCheckGitHubUpdate: () -> Unit,
     onDownloadUpdate: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var evidenceTitle by remember { mutableStateOf("") }
     var selectedCriterion by remember { mutableStateOf("Học tập tốt") }
+    var pendingPhotoPath by remember { mutableStateOf("") }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var filterCriterion by remember { mutableStateOf("Tất cả") }
+    var viewingEvidence by remember { mutableStateOf<Sv5tEvidence?>(null) }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { ok ->
+        val f = pendingCameraFile
+        pendingCameraFile = null
+        if (ok && f != null) {
+            scope.launch(Dispatchers.IO) {
+                val compressed = Sv5tPhotoStore.compressInPlace(f)
+                withContext(Dispatchers.Main) {
+                    if (!compressed.isNullOrBlank()) {
+                        pendingPhotoPath = compressed
+                    }
+                }
+            }
+        } else {
+            f?.delete()
+        }
+    }
+
+    val cameraPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            runCatching {
+                val file = Sv5tPhotoStore.createNewPhotoFile(context)
+                pendingCameraFile = file
+                takePictureLauncher.launch(Sv5tPhotoStore.uriForFile(context, file))
+            }.onFailure {
+                Toast.makeText(context, "Không thể mở Camera.", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(context, "Cần quyền Camera để chụp ảnh minh chứng.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val galleryPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch(Dispatchers.IO) {
+                val saved = Sv5tPhotoStore.saveCompressedFromUri(context, uri)
+                withContext(Dispatchers.Main) {
+                    if (!saved.isNullOrBlank()) {
+                        pendingPhotoPath = saved
+                    } else {
+                        Toast.makeText(context, "Không đọc được ảnh đã chọn.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    fun launchSv5tCamera() {
+        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (hasPerm) {
+            runCatching {
+                val file = Sv5tPhotoStore.createNewPhotoFile(context)
+                pendingCameraFile = file
+                takePictureLauncher.launch(Sv5tPhotoStore.uriForFile(context, file))
+            }.onFailure {
+                Toast.makeText(context, "Không thể mở Camera.", Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            cameraPermLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
     val criteria = remember {
         listOf("Đạo đức tốt", "Học tập tốt", "Thể lực tốt", "Tình nguyện tốt", "Hội nhập tốt")
     }
@@ -246,26 +353,94 @@ fun UtilitiesScreen(
                             }
                         }
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedTextField(
-                                value = evidenceTitle,
-                                onValueChange = { evidenceTitle = it },
-                                placeholder = { Text("VD: Giải chạy bộ HUTECH, Hiến máu...", fontSize = 12.sp) },
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
+                        OutlinedTextField(
+                            value = evidenceTitle,
+                            onValueChange = { evidenceTitle = it },
+                            placeholder = { Text("Tên sự kiện (VD: Giải chạy bộ HUTECH, Hiến máu...)", fontSize = 12.sp) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { launchSv5tCamera() },
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                onClick = {
-                                    onAddSv5tEvidence(selectedCriterion, evidenceTitle)
-                                    evidenceTitle = ""
-                                },
-                                enabled = evidenceTitle.isNotBlank(),
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.height(54.dp),
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Thêm")
+                                Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Chụp ảnh", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
+                            OutlinedButton(
+                                onClick = { galleryPickerLauncher.launch("image/*") },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text("Chọn ảnh", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
+                        if (pendingPhotoPath.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            val previewBmp by produceState<android.graphics.Bitmap?>(null, pendingPhotoPath) {
+                                value = withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(pendingPhotoPath, 600) }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(140.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                            ) {
+                                previewBmp?.let { bmp ->
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = "Ảnh minh chứng",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color.Black.copy(alpha = 0.6f),
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(6.dp)
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            runCatching { File(pendingPhotoPath).delete() }
+                                            pendingPhotoPath = ""
+                                        },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "Bỏ ảnh", tint = Color.White, modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                onAddSv5tEvidence(selectedCriterion, evidenceTitle, "", pendingPhotoPath)
+                                evidenceTitle = ""
+                                pendingPhotoPath = ""
+                                Toast.makeText(context, "Đã lưu vào Kho minh chứng SV5T!", Toast.LENGTH_SHORT).show()
+                            },
+                            enabled = evidenceTitle.isNotBlank(),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Lưu minh chứng", fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -313,21 +488,85 @@ fun UtilitiesScreen(
                 }
 
                 if (state.sv5tEvidences.isNotEmpty()) {
-                    item { SectionHeader("Minh chứng đã lưu (${state.sv5tEvidences.size})") }
-                    items(state.sv5tEvidences.indices.toList()) { idx ->
-                        val (crit, title) = state.sv5tEvidences[idx]
-                        BentoCard(modifier = Modifier.fillMaxWidth()) {
+                    val filteredEvidences = if (filterCriterion == "Tất cả") {
+                        state.sv5tEvidences
+                    } else {
+                        state.sv5tEvidences.filter { it.criterion == filterCriterion }
+                    }
+                    item {
+                        SectionHeader("Sự kiện đã đi (${state.sv5tEvidences.size})")
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(listOf("Tất cả") + criteria) { c ->
+                                val active = c == filterCriterion
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { filterCriterion = c },
+                                ) {
+                                    Text(
+                                        c,
+                                        color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    items(filteredEvidences, key = { it.id }) { ev ->
+                        val thumbBmp by produceState<android.graphics.Bitmap?>(null, ev.photoPath) {
+                            value = if (ev.photoPath.isNotBlank()) {
+                                withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(ev.photoPath, 220) }
+                            } else null
+                        }
+                        BentoCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { viewingEvidence = ev },
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    StatusPill(crit, HutechColors.Emerald)
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(title, style = MaterialTheme.typography.titleMedium)
+                                Box(
+                                    modifier = Modifier
+                                        .size(58.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (thumbBmp != null) {
+                                        Image(
+                                            bitmap = thumbBmp!!.asImageBitmap(),
+                                            contentDescription = ev.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    } else {
+                                        Icon(
+                                            Icons.Rounded.Image,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
                                 }
-                                IconButton(onClick = { onRemoveSv5tEvidence(idx) }) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        StatusPill(ev.criterion, HutechColors.Emerald)
+                                        if (ev.eventDate.isNotBlank()) {
+                                            Text(ev.eventDate, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                    Text(
+                                        text = ev.title,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(onClick = { onRemoveSv5tEvidence(ev.id) }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Xóa", tint = HutechColors.Crimson)
                                 }
                             }
@@ -543,6 +782,97 @@ fun UtilitiesScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Hộp thoại xem lại chi tiết sự kiện & ảnh minh chứng (nộp lên web hoặc chia sẻ)
+    val activeEv = viewingEvidence
+    if (activeEv != null) {
+        val fullBmp by produceState<android.graphics.Bitmap?>(null, activeEv.photoPath) {
+            value = if (activeEv.photoPath.isNotBlank()) {
+                withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(activeEv.photoPath, 1200) }
+            } else null
+        }
+        Dialog(
+            onDismissRequest = { viewingEvidence = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        StatusPill(activeEv.criterion, HutechColors.Emerald)
+                        IconButton(onClick = { viewingEvidence = null }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Đóng")
+                        }
+                    }
+                    Text(activeEv.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (activeEv.eventDate.isNotBlank()) {
+                        Text("Ngày tham gia: ${activeEv.eventDate}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (fullBmp != null) {
+                        Image(
+                            bitmap = fullBmp!!.asImageBitmap(),
+                            contentDescription = activeEv.title,
+                            contentScale = ContentScale.FillWidth,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp)),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Button(
+                            onClick = {
+                                viewingEvidence = null
+                                onOpenUrl("https://sinhvien.hutech.edu.vn/workspace")
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Nộp lên Web", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                        if (activeEv.photoPath.isNotBlank() && File(activeEv.photoPath).exists()) {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        val uri = Sv5tPhotoStore.uriForFile(context, File(activeEv.photoPath))
+                                        val share = Intent(Intent.ACTION_SEND).apply {
+                                            type = "image/jpeg"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            putExtra(Intent.EXTRA_TEXT, "${activeEv.title} (${activeEv.criterion})")
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(Intent.createChooser(share, "Chia sẻ ảnh minh chứng"))
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Chia sẻ", fontSize = 13.sp)
                             }
                         }
                     }

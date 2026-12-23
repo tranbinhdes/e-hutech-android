@@ -9,6 +9,8 @@ import org.json.JSONObject
 import vn.ehutech.pro.data.model.HutechCampuses
 import vn.ehutech.pro.data.model.ReminderSettings
 import vn.ehutech.pro.data.model.SavedAccount
+import vn.ehutech.pro.data.model.Sv5tEvidence
+import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -308,39 +310,59 @@ class CryptoVault(context: Context) {
         prefs.edit().putString(KEY_SEEN_NOTICES_FIFO, out.toString()).apply()
     }
 
-    fun getSv5tEvidences(): List<Pair<String, String>> {
+    fun getSv5tEvidences(): List<Sv5tEvidence> {
         val raw = prefs.getString(KEY_SV5T_EVIDENCE, null) ?: return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
             buildList {
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
-                    add(o.optString("criterion") to o.optString("title"))
+                    val title = o.optString("title").trim()
+                    if (title.isBlank()) continue
+                    add(
+                        Sv5tEvidence(
+                            id = o.optString("id").ifBlank { "legacy_${i}_${title.hashCode()}" },
+                            criterion = o.optString("criterion", "Học tập tốt"),
+                            title = title,
+                            eventDate = o.optString("eventDate", ""),
+                            photoPath = o.optString("photoPath", ""),
+                            createdAtMs = o.optLong("createdAtMs", System.currentTimeMillis()),
+                        ),
+                    )
                 }
             }
         }.getOrDefault(emptyList())
     }
 
-    fun addSv5tEvidence(criterion: String, title: String) {
+    fun addSv5tEvidence(evidence: Sv5tEvidence) = synchronized(vaultLock) {
         val list = getSv5tEvidences().toMutableList()
-        list.add(0, criterion to title)
-        val arr = JSONArray()
-        list.forEach { (c, t) ->
-            arr.put(JSONObject().put("criterion", c).put("title", t))
-        }
-        prefs.edit().putString(KEY_SV5T_EVIDENCE, arr.toString()).apply()
+        list.add(0, evidence)
+        persistSv5tEvidences(list)
     }
 
-    fun removeSv5tEvidence(index: Int) {
-        val list = getSv5tEvidences().toMutableList()
-        if (index in list.indices) {
-            list.removeAt(index)
-            val arr = JSONArray()
-            list.forEach { (c, t) ->
-                arr.put(JSONObject().put("criterion", c).put("title", t))
-            }
-            prefs.edit().putString(KEY_SV5T_EVIDENCE, arr.toString()).apply()
+    fun removeSv5tEvidence(id: String) = synchronized(vaultLock) {
+        val list = getSv5tEvidences()
+        val removed = list.firstOrNull { it.id == id }
+        if (removed != null && removed.photoPath.isNotBlank()) {
+            runCatching { File(removed.photoPath).delete() }
         }
+        persistSv5tEvidences(list.filterNot { it.id == id })
+    }
+
+    private fun persistSv5tEvidences(list: List<Sv5tEvidence>) {
+        val arr = JSONArray()
+        list.forEach { e ->
+            arr.put(
+                JSONObject()
+                    .put("id", e.id)
+                    .put("criterion", e.criterion)
+                    .put("title", e.title)
+                    .put("eventDate", e.eventDate)
+                    .put("photoPath", e.photoPath)
+                    .put("createdAtMs", e.createdAtMs),
+            )
+        }
+        prefs.edit().putString(KEY_SV5T_EVIDENCE, arr.toString()).apply()
     }
 
     fun saveCachedJson(key: String, payload: String) {

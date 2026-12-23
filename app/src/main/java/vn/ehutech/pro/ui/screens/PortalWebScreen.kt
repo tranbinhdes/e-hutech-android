@@ -25,6 +25,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,6 +57,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -62,11 +65,13 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,12 +80,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -88,8 +96,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import vn.ehutech.pro.data.local.Sv5tPhotoStore
+import vn.ehutech.pro.data.model.Sv5tEvidence
 import vn.ehutech.pro.ui.theme.HutechColors
+import java.io.File
 
 private data class PortalTab(val label: String, val url: String, val matchHost: String)
 
@@ -138,6 +151,7 @@ fun clearPortalSession() {
  * - Nền gốc mặc định (tránh vỡ độ tương phản chữ trắng nền trắng), tùy chọn bật Nền tối trong menu.
  * - Tự điền 2 pha an toàn trên HUTECH ID SSO (chỉ truyền mật khẩu khi thấy form thật, dừng ngay nếu có CAPTCHA hiển thị).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun InAppPortalScreen(
@@ -145,6 +159,7 @@ fun InAppPortalScreen(
     darkTheme: Boolean,
     username: String,
     password: String,
+    sv5tEvidences: List<Sv5tEvidence> = emptyList(),
     onAutoSaveTheory: (String, String) -> Unit,
     onOpenStudentQr: () -> Unit,
     onClose: () -> Unit,
@@ -165,6 +180,12 @@ fun InAppPortalScreen(
     val autoLoginSubmittedAt = remember { mutableMapOf<String, Long>() }
     val extractedUrls = remember { mutableSetOf<String>() }
     var fileUploadCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    var pendingFileMimeTypes by remember { mutableStateOf<Array<String>>(arrayOf("*/*")) }
+    var pendingFileMulti by remember { mutableStateOf(false) }
+    var showSv5tUploadSheet by remember { mutableStateOf(false) }
+    val sv5tWithPhotos = remember(sv5tEvidences) {
+        sv5tEvidences.filter { it.photoPath.isNotBlank() && File(it.photoPath).exists() }
+    }
 
     val singleFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -409,7 +430,7 @@ fun InAppPortalScreen(
                         settings.builtInZoomControls = true
                         settings.displayZoomControls = false
                         settings.allowFileAccess = false
-                        settings.allowContentAccess = false
+                        settings.allowContentAccess = true
                         settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
                         // Tải tệp có đính kèm Cookie & User-Agent của phiên WebView (tránh lỗi 401 khi tải tài liệu LMS)
@@ -574,14 +595,16 @@ fun InAppPortalScreen(
                             ): Boolean {
                                 fileUploadCallback?.onReceiveValue(null)
                                 fileUploadCallback = filePathCallback
+                                val mimeTypes = resolveAcceptMimeTypes(fileChooserParams?.acceptTypes)
+                                val isMulti = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                                if (sv5tWithPhotos.isNotEmpty()) {
+                                    pendingFileMimeTypes = mimeTypes
+                                    pendingFileMulti = isMulti
+                                    showSv5tUploadSheet = true
+                                    return true
+                                }
                                 return runCatching {
-                                    val mimeTypes = resolveAcceptMimeTypes(fileChooserParams?.acceptTypes)
-                                    val isMulti = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
-                                    if (isMulti) {
-                                        multiFileLauncher.launch(mimeTypes)
-                                    } else {
-                                        singleFileLauncher.launch(mimeTypes)
-                                    }
+                                    if (isMulti) multiFileLauncher.launch(mimeTypes) else singleFileLauncher.launch(mimeTypes)
                                     true
                                 }.getOrElse {
                                     fileUploadCallback?.onReceiveValue(null)
@@ -658,6 +681,110 @@ fun InAppPortalScreen(
                                 shape = RoundedCornerShape(12.dp),
                             ) {
                                 Text("Mở trình duyệt")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Bottom Sheet chọn nhanh ảnh minh chứng SV5T từ bộ nhớ riêng hoặc mở tệp từ điện thoại
+    if (showSv5tUploadSheet) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                showSv5tUploadSheet = false
+                fileUploadCallback?.onReceiveValue(null)
+                fileUploadCallback = null
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Chọn ảnh nộp minh chứng", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                OutlinedButton(
+                    onClick = {
+                        showSv5tUploadSheet = false
+                        runCatching {
+                            if (pendingFileMulti) multiFileLauncher.launch(pendingFileMimeTypes)
+                            else singleFileLauncher.launch(pendingFileMimeTypes)
+                        }.onFailure {
+                            fileUploadCallback?.onReceiveValue(null)
+                            fileUploadCallback = null
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Chọn tệp từ điện thoại", fontWeight = FontWeight.Bold)
+                }
+
+                Text(
+                    text = "Kho Minh Chứng SV5T (${sv5tWithPhotos.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(260.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(sv5tWithPhotos, key = { it.id }) { ev ->
+                        val bmp by produceState<android.graphics.Bitmap?>(null, ev.photoPath) {
+                            value = withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(ev.photoPath, 180) }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    showSv5tUploadSheet = false
+                                    val uri = runCatching { Sv5tPhotoStore.uriForFile(context, File(ev.photoPath)) }.getOrNull()
+                                    fileUploadCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+                                    fileUploadCallback = null
+                                },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surface),
+                                ) {
+                                    bmp?.let {
+                                        Image(
+                                            bitmap = it.asImageBitmap(),
+                                            contentDescription = ev.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(ev.title, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        text = listOf(ev.criterion, ev.eventDate).filter { it.isNotBlank() }.joinToString(" • "),
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }

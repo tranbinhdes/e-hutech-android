@@ -78,7 +78,7 @@ data class AppUiState(
     val notices: List<PortalNotice> = emptyList(),
     val isLoadingNotices: Boolean = false,
 
-    val sv5tEvidences: List<Pair<String, String>> = emptyList(),
+    val sv5tEvidences: List<vn.ehutech.pro.data.model.Sv5tEvidence> = emptyList(),
     val studyNotes: List<vn.ehutech.pro.domain.StudyNote> = emptyList(),
     val reminderSettings: ReminderSettings = ReminderSettings(),
     val healthMetrics: ApiHealthMetrics = ApiHealthMetrics(),
@@ -435,9 +435,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ReminderScheduler.scheduleAll(getApplication(), settings, _uiState.value.schedule, _uiState.value.exams)
     }
 
-    fun addSv5tEvidence(criterion: String, title: String) {
-        if (title.isBlank()) return
-        vault.addSv5tEvidence(criterion, title.trim())
+    fun addSv5tEvidence(criterion: String, title: String, eventDate: String = "", photoPath: String = "") {
+        val cleanTitle = title.trim()
+        if (cleanTitle.isBlank()) return
+        val dateStr = eventDate.trim().ifBlank {
+            java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        }
+        val ev = vn.ehutech.pro.data.model.Sv5tEvidence(
+            id = java.util.UUID.randomUUID().toString(),
+            criterion = criterion,
+            title = cleanTitle,
+            eventDate = dateStr,
+            photoPath = photoPath,
+        )
+        vault.addSv5tEvidence(ev)
+        _uiState.update { it.copy(sv5tEvidences = vault.getSv5tEvidences()) }
+    }
+
+    fun removeSv5tEvidence(id: String) {
+        vault.removeSv5tEvidence(id)
         _uiState.update { it.copy(sv5tEvidences = vault.getSv5tEvidences()) }
     }
 
@@ -460,11 +476,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val updated = _uiState.value.studyNotes.filterNot { it.id == id }
         vault.saveStudyNotes(updated)
         _uiState.update { it.copy(studyNotes = updated) }
-    }
-
-    fun removeSv5tEvidence(index: Int) {
-        vault.removeSv5tEvidence(index)
-        _uiState.update { it.copy(sv5tEvidences = vault.getSv5tEvidences()) }
     }
 
     /** Ping ngầm dưới nền; nếu mạng yếu/gián đoạn tự động quét lại ngầm tối đa 3 lần. */

@@ -5,8 +5,9 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg_gradient"
     android:orientation="vertical"
-    android:padding="13dp">
+    android:padding="12dp">
 
+    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -18,12 +19,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_pill_bg"
-            android:paddingLeft="8dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingLeft="9dp"
             android:paddingTop="3dp"
-            android:paddingRight="8dp"
+            android:paddingRight="9dp"
             android:paddingBottom="3dp"
-            android:text="LỊCH HÔM NAY"
-            android:textColor="#FFD54F"
+            android:text="SAU 15P"
+            android:textColor="#FDE68A"
             android:textSize="10sp"
             android:textStyle="bold" />
 
@@ -35,17 +38,17 @@
             android:ellipsize="end"
             android:gravity="end"
             android:maxLines="1"
-            android:text="2 buổi • 23/12"
-            android:textColor="#D6E4FF"
+            android:text="Thứ 4, 23/12 • 2 buổi"
+            android:textColor="#BFDBFE"
             android:textSize="11sp"
             android:textStyle="bold" />
     </LinearLayout>
 
+    <!-- Hero Row: Next Class Bento Card + Live Student QR Card -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="0dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:layout_weight="1"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -54,46 +57,68 @@
             android:layout_height="match_parent"
             android:layout_marginEnd="10dp"
             android:layout_weight="1"
-            android:orientation="vertical">
+            android:background="@drawable/widget_inner_card_bg"
+            android:gravity="center_vertical"
+            android:orientation="vertical"
+            android:padding="10dp">
 
             <TextView
-                android:id="@+id/widget_lines"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="TIẾT TIẾP THEO"
+                android:textColor="#93C5FD"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_subject"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
                 android:ellipsize="end"
-                android:lineSpacingExtra="3dp"
-                android:maxLines="7"
-                android:text="• 07:30–11:40 | B-05.02 • Cấu trúc dữ liệu\n• 12:30–16:40 | B-08.09 • Nhật ngữ tăng cường 2"
+                android:maxLines="2"
+                android:text="Đổi mới sáng tạo và tư duy khởi nghiệp"
                 android:textColor="#FFFFFF"
-                android:textSize="12sp" />
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/widget_exam_line"
+                android:id="@+id/widget_time_room"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Thi: 15/01 • 07:30 • A-04.02"
-                android:textColor="#FFD54F"
-                android:textSize="11sp"
+                android:text="12:30–16:35 • B-04.10"
+                android:textColor="#FDE68A"
+                android:textSize="11.5sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_lecturer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="GV: Nguyễn Thị Ngọc Anh"
+                android:textColor="#CBD5E1"
+                android:textSize="10.5sp" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/widget_qr_container"
-            android:layout_width="106dp"
+            android:layout_width="102dp"
             android:layout_height="wrap_content"
             android:background="@drawable/widget_qr_card_bg"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="7dp">
+            android:padding="6dp">
 
             <ImageView
                 android:id="@+id/widget_qr_image"
-                android:layout_width="92dp"
-                android:layout_height="92dp"
+                android:layout_width="88dp"
+                android:layout_height="88dp"
                 android:contentDescription="Mã QR thẻ sinh viên"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_qr_placeholder" />
@@ -107,12 +132,61 @@
                 android:gravity="center"
                 android:maxLines="1"
                 android:text="THẺ QR"
-                android:textColor="#0A2A66"
-                android:textSize="10sp"
+                android:textColor="#0B1D47"
+                android:textSize="9.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
+    <!-- Lower Bento Card: Full Day Schedule + Upcoming Exam -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:background="@drawable/widget_inner_card_bg"
+        android:orientation="vertical"
+        android:paddingLeft="10dp"
+        android:paddingTop="8dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="8dp">
+
+        <TextView
+            android:id="@+id/widget_lines_header"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="LỊCH TRONG NGÀY"
+            android:textColor="#93C5FD"
+            android:textSize="9.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_lines"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="3dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:lineSpacingExtra="3dp"
+            android:maxLines="6"
+            android:text="• 07:30–11:40 | B-05.02 • Cấu trúc dữ liệu\n• 12:30–16:35 | B-04.10 • Đổi mới sáng tạo"
+            android:textColor="#F1F5F9"
+            android:textSize="11.5sp" />
+
+        <TextView
+            android:id="@+id/widget_exam_line"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Thi gần nhất: 15/01 • 07:30 • A-04.02"
+            android:textColor="#FDE68A"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Bottom Action Bar (All 1-line pills, zero wrapping) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -124,11 +198,28 @@
             android:layout_width="0dp"
             android:layout_height="34dp"
             android:layout_marginEnd="6dp"
-            android:layout_weight="1.5"
+            android:layout_weight="1.25"
             android:background="@drawable/widget_white_btn_bg"
+            android:ellipsize="end"
             android:gravity="center"
-            android:text="Quét QR điểm danh"
-            android:textColor="#0A2A66"
+            android:maxLines="1"
+            android:text="Quét QR"
+            android:textColor="#0B1D47"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_btn_manual"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1.05"
+            android:background="@drawable/widget_pill_bg"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:text="Nhập số"
+            android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -139,8 +230,10 @@
             android:layout_marginEnd="6dp"
             android:layout_weight="0.8"
             android:background="@drawable/widget_pill_bg"
+            android:ellipsize="end"
             android:gravity="center"
-            android:text="Thẻ SV"
+            android:maxLines="1"
+            android:text="Thẻ"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -149,9 +242,11 @@
             android:id="@+id/widget_btn_tkb"
             android:layout_width="0dp"
             android:layout_height="34dp"
-            android:layout_weight="0.7"
+            android:layout_weight="0.75"
             android:background="@drawable/widget_pill_bg"
+            android:ellipsize="end"
             android:gravity="center"
+            android:maxLines="1"
             android:text="TKB"
             android:textColor="#FFFFFF"
             android:textSize="12sp"

@@ -83,9 +83,14 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
         if (result.resultCode == Activity.RESULT_OK) {
-            val raw = result.data?.getStringExtra(QrScannerActivity.EXTRA_QR_RESULT).orEmpty()
-            if (raw.isNotBlank()) {
-                viewModel.submitAttendance(raw)
+            val wantManual = result.data?.getBooleanExtra(QrScannerActivity.EXTRA_MANUAL_ENTRY, false) == true
+            if (wantManual) {
+                viewModel.openAttendanceSheet(true)
+            } else {
+                val raw = result.data?.getStringExtra(QrScannerActivity.EXTRA_QR_RESULT).orEmpty()
+                if (raw.isNotBlank()) {
+                    viewModel.submitAttendance(raw)
+                }
             }
         }
     }
@@ -192,7 +197,7 @@ class MainActivity : ComponentActivity() {
                                     onToggleTheme = { viewModel.toggleTheme() },
                                     onRefresh = { viewModel.refreshAllData(force = true) },
                                     onOpenStudentId = { viewModel.openStudentIdDialog(true) },
-                                    onOpenAttendance = { viewModel.openAttendanceSheet(true) },
+                                    onOpenAttendance = { startAttendanceQrScan() },
                                     onOpenSchedule = { viewModel.openSchedule(it) },
                                     onOpenAcademics = { viewModel.openAcademics(it) },
                                     onOpenUrl = { viewModel.openInAppPortal(it) },
@@ -255,7 +260,7 @@ class MainActivity : ComponentActivity() {
                         FloatingGlassNavBar(
                             selectedTab = state.selectedTab,
                             onSelectTab = { viewModel.selectTab(it) },
-                            onQuickAttendance = { viewModel.openAttendanceSheet(true) },
+                            onQuickAttendance = { startAttendanceQrScan() },
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
 
@@ -315,7 +320,6 @@ class MainActivity : ComponentActivity() {
             vn.ehutech.pro.widget.EhutechWidgetUpdater.ACTION_OPEN_ATTENDANCE -> viewModel.openAttendanceSheet(true)
             vn.ehutech.pro.widget.EhutechWidgetUpdater.ACTION_SCAN_QR_DIRECT -> {
                 if (viewModel.uiState.value.activeAccount != null) {
-                    viewModel.openAttendanceSheet(true)
                     startAttendanceQrScan()
                 }
             }

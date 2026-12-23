@@ -59,6 +59,7 @@ object EhutechWidgetUpdater {
     const val ACTION_OPEN_TKB = "open_tkb"
 
     private val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+    private val shortDateFmt = DateTimeFormatter.ofPattern("dd/MM")
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
     @Volatile
@@ -84,7 +85,10 @@ object EhutechWidgetUpdater {
         val badge: String,
         val subject: String,
         val timeRoom: String,
-        val countLabel: String,
+        val lecturerLine: String,
+        val countShort: String,
+        val countFull: String,
+        val linesHeader: String,
         val todayLinesShort: String,
         val todayLinesFull: String,
         val nextExamLine: String,
@@ -99,7 +103,10 @@ object EhutechWidgetUpdater {
                 badge = "eHutech Pro",
                 subject = "Chưa đăng nhập",
                 timeRoom = "Nhấn để đăng nhập HUTECH",
-                countLabel = "",
+                lecturerLine = "",
+                countShort = "",
+                countFull = "eHutech Pro",
+                linesHeader = "LỊCH TRONG NGÀY",
                 todayLinesShort = "Nhấn để đăng nhập tài khoản HUTECH",
                 todayLinesFull = "Nhấn để đăng nhập tài khoản HUTECH",
                 nextExamLine = "",
@@ -114,6 +121,7 @@ object EhutechWidgetUpdater {
         val today = now.toLocalDate()
         val todayStr = today.format(dateFmt)
         val tomorrowStr = today.plusDays(1).format(dateFmt)
+        val dayName = AcademicAnalyzer.dayLabel(if (today.dayOfWeek.value == 7) 8 else today.dayOfWeek.value + 1)
 
         val todaySessions = allSessions.filter { it.dateStr == todayStr }.sortedBy { it.startPeriod }
         val tomorrowSessions = allSessions.filter { it.dateStr == tomorrowStr }.sortedBy { it.startPeriod }
@@ -142,13 +150,21 @@ object EhutechWidgetUpdater {
 
         val subject = nextSession?.subjectName ?: if (todaySessions.isNotEmpty()) "Đã học xong hôm nay" else "Hôm nay không có tiết"
         val timeRoom = nextSession?.let { "${it.startTime}–${it.endTime} • ${it.room}" } ?: "Nhấn để mở Thời khóa biểu"
-        val countLabel = "${todaySessions.size} buổi hôm nay"
+        val lecturerLine = nextSession?.lecturer?.takeIf { it.isNotBlank() && it != "—" }?.let { "GV: $it" }.orEmpty()
+        val countShort = "${todaySessions.size} buổi"
+        val countFull = "$dayName, ${today.format(shortDateFmt)} • ${todaySessions.size} buổi"
+
+        val linesHeader = when {
+            todaySessions.isNotEmpty() -> "LỊCH HÔM NAY (${todaySessions.size} BUỔI)"
+            tomorrowSessions.isNotEmpty() -> "LỊCH NGÀY MAI (${tomorrowSessions.size} BUỔI)"
+            else -> "LỊCH TRONG NGÀY"
+        }
 
         fun formatLines(maxItems: Int): String = when {
             todaySessions.isNotEmpty() -> todaySessions.take(maxItems).joinToString("\n") { s ->
                 "• ${s.startTime}–${s.endTime} | ${s.room} • ${s.subjectName}"
             }
-            tomorrowSessions.isNotEmpty() -> "Ngày mai:\n" + tomorrowSessions.take(maxItems).joinToString("\n") { s ->
+            tomorrowSessions.isNotEmpty() -> tomorrowSessions.take(maxItems).joinToString("\n") { s ->
                 "• ${s.startTime}–${s.endTime} | ${s.room} • ${s.subjectName}"
             }
             else -> "Hôm nay và ngày mai đều trống lịch học."
@@ -160,14 +176,17 @@ object EhutechWidgetUpdater {
         val examLine = upcomingExam?.let { ex ->
             val d = ex.daysUntil ?: 0L
             val whenStr = if (d == 0L) "Hôm nay" else "Còn ${d} ngày"
-            "Thi: ${ex.subjectName} ($whenStr • ${ex.examDate})"
+            "Thi gần nhất: ${ex.subjectName} ($whenStr • ${ex.examDate})"
         }.orEmpty()
 
         return WidgetSnapshot(
             badge = badge,
             subject = subject,
             timeRoom = timeRoom,
-            countLabel = countLabel,
+            lecturerLine = lecturerLine,
+            countShort = countShort,
+            countFull = countFull,
+            linesHeader = linesHeader,
             todayLinesShort = formatLines(4),
             todayLinesFull = formatLines(7),
             nextExamLine = examLine,
@@ -212,10 +231,10 @@ object EhutechWidgetUpdater {
         if (minW <= 0 || minH <= 0) return defaultTier to false
         val tier = when {
             minW < 210 -> WidgetTier.SMALL
-            minH >= 165 -> WidgetTier.LARGE
+            minH >= 190 -> WidgetTier.LARGE
             else -> WidgetTier.MEDIUM
         }
-        val isExtraTall = minH >= 240
+        val isExtraTall = minH >= 260
         return tier to isExtraTall
     }
 
@@ -276,7 +295,7 @@ object EhutechWidgetUpdater {
 
             WidgetTier.MEDIUM -> RemoteViews(context.packageName, R.layout.widget_ehutech_medium).apply {
                 setTextViewText(R.id.widget_badge, snap.badge)
-                setTextViewText(R.id.widget_count, snap.countLabel)
+                setTextViewText(R.id.widget_count, snap.countShort)
                 setTextViewText(R.id.widget_subject, snap.subject)
                 setTextViewText(R.id.widget_time_room, snap.timeRoom)
                 if (qrBitmap != null) {
@@ -288,12 +307,18 @@ object EhutechWidgetUpdater {
                 }
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9011))
                 setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9012))
+                setOnClickPendingIntent(R.id.widget_btn_manual, actionPendingIntent(context, ACTION_OPEN_ATTENDANCE, 9014))
                 setOnClickPendingIntent(R.id.widget_qr_container, actionPendingIntent(context, ACTION_OPEN_QR, 9013))
             }
 
             WidgetTier.LARGE -> RemoteViews(context.packageName, R.layout.widget_ehutech_large).apply {
                 setTextViewText(R.id.widget_badge, snap.badge)
-                setTextViewText(R.id.widget_count, snap.countLabel)
+                setTextViewText(R.id.widget_count, snap.countFull)
+                setTextViewText(R.id.widget_subject, snap.subject)
+                setTextViewText(R.id.widget_time_room, snap.timeRoom)
+                setTextViewText(R.id.widget_lecturer, snap.lecturerLine)
+                setViewVisibility(R.id.widget_lecturer, if (snap.lecturerLine.isNotBlank()) View.VISIBLE else View.GONE)
+                setTextViewText(R.id.widget_lines_header, snap.linesHeader)
                 setTextViewText(R.id.widget_lines, if (extraTall) snap.todayLinesFull else snap.todayLinesShort)
                 setTextViewText(R.id.widget_exam_line, snap.nextExamLine)
                 setViewVisibility(R.id.widget_exam_line, if (snap.nextExamLine.isNotBlank()) View.VISIBLE else View.GONE)
@@ -306,6 +331,7 @@ object EhutechWidgetUpdater {
                 }
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9021))
                 setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9022))
+                setOnClickPendingIntent(R.id.widget_btn_manual, actionPendingIntent(context, ACTION_OPEN_ATTENDANCE, 9026))
                 setOnClickPendingIntent(R.id.widget_qr_container, actionPendingIntent(context, ACTION_OPEN_QR, 9023))
                 setOnClickPendingIntent(R.id.widget_btn_qr, actionPendingIntent(context, ACTION_OPEN_QR, 9025))
                 setOnClickPendingIntent(R.id.widget_btn_tkb, actionPendingIntent(context, ACTION_OPEN_TKB, 9024))

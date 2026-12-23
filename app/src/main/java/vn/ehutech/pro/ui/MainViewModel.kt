@@ -404,10 +404,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isSubmittingAttendance = true, attendanceFeedback = null) }
             when (val res = repo.submitAttendance(account, code, campus)) {
                 is RepoResult.Success -> _uiState.update {
-                    it.copy(isSubmittingAttendance = false, attendanceFeedback = true to res.data)
+                    it.copy(
+                        isSubmittingAttendance = false,
+                        attendanceFeedback = true to res.data,
+                        bannerMessage = if (!it.showAttendanceSheet) res.data else it.bannerMessage,
+                    )
                 }
                 is RepoResult.Error -> _uiState.update {
-                    it.copy(isSubmittingAttendance = false, attendanceFeedback = false to res.message)
+                    it.copy(
+                        isSubmittingAttendance = false,
+                        attendanceFeedback = false to res.message,
+                        bannerMessage = if (!it.showAttendanceSheet) res.message else it.bannerMessage,
+                    )
                 }
             }
         }

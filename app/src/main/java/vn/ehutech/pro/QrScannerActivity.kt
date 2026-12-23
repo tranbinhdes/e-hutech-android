@@ -7,6 +7,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.Camera
 import android.os.Bundle
@@ -46,11 +47,12 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
     private var previewHeight = 0
     private var lastFrameMs = 0L
     private var currentZoomIdx = 0
-    private var zoomFloat = 0f
     private var maxZoomIdx = 0
     private var torchOn = false
-    private lateinit var zoomLabel: TextView
+    private var selectedZoomSlot = 0
+    private lateinit var zoomBadge: TextView
     private lateinit var torchBtn: TextView
+    private val zoomButtons = mutableListOf<TextView>()
 
     private val reader = MultiFormatReader().apply {
         setHints(
@@ -83,7 +85,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
                     if (maxZoomIdx <= 0) return false
                     val delta = ((detector.scaleFactor - 1f) * maxZoomIdx * 0.8f).toInt()
                     if (delta != 0) {
-                        applyZoom((currentZoomIdx + delta).coerceIn(0, maxZoomIdx))
+                        applyZoom((currentZoomIdx + delta).coerceIn(0, maxZoomIdx), slot = -1)
                     }
                     return true
                 }
@@ -95,70 +97,145 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
         surfaceView.holder.addCallback(this)
         root.addView(surfaceView, FrameLayout.LayoutParams(-1, -1))
 
-        // Khung ngắm QR ở giữa
-        val boxPx = (240 * dp).toInt()
+        // Top bar kiểu Camera hiện đại: [✕] — Tiêu đề — [Đèn]
+        val topBar = FrameLayout(this).apply {
+            setPadding((16 * dp).toInt(), (44 * dp).toInt(), (16 * dp).toInt(), (12 * dp).toInt())
+        }
+        val closeCircle = makeCircleIconButton("✕", dp) { finish() }
+        topBar.addView(closeCircle, FrameLayout.LayoutParams((42 * dp).toInt(), (42 * dp).toInt(), Gravity.START or Gravity.CENTER_VERTICAL))
+
+        val titleView = TextView(this).apply {
+            text = "Quét QR điểm danh"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding((14 * dp).toInt(), (7 * dp).toInt(), (14 * dp).toInt(), (7 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#73000000"))
+                cornerRadius = 999 * dp
+            }
+        }
+        topBar.addView(titleView, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+
+        torchBtn = makeCircleIconButton("⚡", dp) { toggleTorch() }
+        topBar.addView(torchBtn, FrameLayout.LayoutParams((42 * dp).toInt(), (42 * dp).toInt(), Gravity.END or Gravity.CENTER_VERTICAL))
+        root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
+
+        // Khung ngắm QR + hướng dẫn tinh gọn ở giữa
+        val centerCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val boxPx = (236 * dp).toInt()
         val reticle = View(this).apply {
             background = GradientDrawable().apply {
                 setColor(Color.TRANSPARENT)
-                setStroke((3 * dp).toInt(), Color.parseColor("#4C8DFF"))
-                cornerRadius = 20 * dp
+                setStroke((2.5f * dp).toInt(), Color.parseColor("#60A5FA"))
+                cornerRadius = 24 * dp
             }
         }
-        root.addView(reticle, FrameLayout.LayoutParams(boxPx, boxPx, Gravity.CENTER))
+        centerCol.addView(reticle, LinearLayout.LayoutParams(boxPx, boxPx))
 
-        // Thanh điều khiển phía dưới: Zoom 1x / 2x / 3x + Đèn + Đóng
+        val hintText = TextView(this).apply {
+            text = "Đưa mã QR vào khung • Chụm 2 ngón để zoom"
+            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding((12 * dp).toInt(), (5 * dp).toInt(), (12 * dp).toInt(), (5 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#66000000"))
+                cornerRadius = 999 * dp
+            }
+        }
+        centerCol.addView(
+            hintText,
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = (16 * dp).toInt() },
+        )
+        root.addView(centerCol, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+
+        // Thanh điều khiển phía dưới tinh gọn kiểu iOS Camera:
+        // 1) Segmented Zoom Pill (1x | 2x | 3x | Max)
+        // 2) 1 nút chính duy nhất: "Nhập mã số"
         val bottomCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
 
-        zoomLabel = TextView(this).apply {
-            text = "Zoom 1.0x"
-            setTextColor(Color.WHITE)
-            textSize = 13f
+        zoomBadge = TextView(this).apply {
+            text = "1.0x"
+            setTextColor(Color.parseColor("#FDE68A"))
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding((14 * dp).toInt(), (5 * dp).toInt(), (14 * dp).toInt(), (5 * dp).toInt())
+            visibility = View.GONE
+            setPadding((10 * dp).toInt(), (3 * dp).toInt(), (10 * dp).toInt(), (3 * dp).toInt())
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#990F172A"))
-                cornerRadius = 16 * dp
+                setColor(Color.parseColor("#8C000000"))
+                cornerRadius = 999 * dp
             }
         }
-        val zoomLabelLp = LinearLayout.LayoutParams(-2, -2).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            bottomMargin = (10 * dp).toInt()
-        }
-        bottomCol.addView(zoomLabel, zoomLabelLp)
+        bottomCol.addView(
+            zoomBadge,
+            LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = (8 * dp).toInt() },
+        )
 
-        val zoomRow = LinearLayout(this).apply {
+        val zoomDock = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-        }
-        listOf("1x" to 100, "2x" to 200, "3x" to 300, "Max" to Int.MAX_VALUE).forEach { (label, targetRatio) ->
-            val pill = makePillButton(label, dp) {
-                applyZoomByRatio(targetRatio)
+            setPadding((5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt(), (5 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#990B1120"))
+                setStroke((1 * dp).toInt(), Color.parseColor("#29FFFFFF"))
+                cornerRadius = 999 * dp
             }
-            val lp = LinearLayout.LayoutParams(-2, -2).apply {
-                setMargins((6 * dp).toInt(), 0, (6 * dp).toInt(), (12 * dp).toInt())
-            }
-            zoomRow.addView(pill, lp)
         }
-        bottomCol.addView(zoomRow)
+        zoomButtons.clear()
+        val zoomOptions = listOf("1x" to 100, "2x" to 200, "3x" to 300, "Max" to Int.MAX_VALUE)
+        zoomOptions.forEachIndexed { idx, (label, targetRatio) ->
+            val seg = TextView(this).apply {
+                text = label
+                textSize = 12.5f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                minWidth = (44 * dp).toInt()
+                setPadding((12 * dp).toInt(), (7 * dp).toInt(), (12 * dp).toInt(), (7 * dp).toInt())
+                setOnClickListener { applyZoomByRatio(targetRatio, idx) }
+            }
+            zoomButtons.add(seg)
+            zoomDock.addView(
+                seg,
+                LinearLayout.LayoutParams(-2, (34 * dp).toInt()).apply {
+                    setMargins((2 * dp).toInt(), 0, (2 * dp).toInt(), 0)
+                },
+            )
+        }
+        refreshZoomSegmentStyle(dp)
+        bottomCol.addView(
+            zoomDock,
+            LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = (14 * dp).toInt() },
+        )
 
-        val actionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val manualBtn = TextView(this).apply {
+            text = "Không quét được? Nhập mã số"
+            setTextColor(Color.parseColor("#0B1D47"))
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            setPadding((24 * dp).toInt(), (12 * dp).toInt(), (24 * dp).toInt(), (12 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F5FFFFFF"))
+                cornerRadius = 999 * dp
+            }
+            setOnClickListener {
+                setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_MANUAL_ENTRY, true))
+                finish()
+            }
         }
-        torchBtn = makePillButton("Đèn: Tắt", dp) { toggleTorch() }
-        val closeBtn = makePillButton("Đóng", dp) { finish() }
-        val btnLp = LinearLayout.LayoutParams(-2, -2).apply {
-            setMargins((8 * dp).toInt(), 0, (8 * dp).toInt(), 0)
-        }
-        actionRow.addView(torchBtn, btnLp)
-        actionRow.addView(closeBtn, btnLp)
-        bottomCol.addView(actionRow)
+        bottomCol.addView(manualBtn, LinearLayout.LayoutParams(-2, (46 * dp).toInt()))
 
         val bottomLp = FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = (36 * dp).toInt()
+            bottomMargin = (34 * dp).toInt()
         }
         root.addView(bottomCol, bottomLp)
         setContentView(root)
@@ -168,19 +245,44 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
         }
     }
 
-    private fun makePillButton(text: String, dp: Float, onClick: () -> Unit): TextView =
+    private fun makeCircleIconButton(symbol: String, dp: Float, onClick: () -> Unit): TextView =
         TextView(this).apply {
-            this.text = text
+            text = symbol
             setTextColor(Color.WHITE)
-            textSize = 14f
-            setPadding((18 * dp).toInt(), (10 * dp).toInt(), (18 * dp).toInt(), (10 * dp).toInt())
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#B30F172A"))
-                setStroke((1 * dp).toInt(), Color.parseColor("#55FFFFFF"))
-                cornerRadius = 24 * dp
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#800B1120"))
+                setStroke((1 * dp).toInt(), Color.parseColor("#33FFFFFF"))
             }
             setOnClickListener { onClick() }
         }
+
+    private fun refreshZoomSegmentStyle(dp: Float) {
+        zoomButtons.forEachIndexed { idx, btn ->
+            val active = idx == selectedZoomSlot
+            btn.setTextColor(if (active) Color.parseColor("#0B1D47") else Color.parseColor("#E2E8F0"))
+            btn.background = if (active) {
+                GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = 999 * dp
+                }
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun refreshTorchStyle(dp: Float) {
+        torchBtn.setTextColor(if (torchOn) Color.parseColor("#0B1D47") else Color.WHITE)
+        torchBtn.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (torchOn) Color.parseColor("#FACC15") else Color.parseColor("#800B1120"))
+            setStroke((1 * dp).toInt(), Color.parseColor(if (torchOn) "#FDE047" else "#33FFFFFF"))
+        }
+    }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
@@ -232,7 +334,6 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             if (params.isZoomSupported) {
                 maxZoomIdx = params.maxZoom
                 currentZoomIdx = 0
-                zoomFloat = 0f
             }
             val hasFlash = params.supportedFlashModes?.contains(Camera.Parameters.FLASH_MODE_TORCH) == true
             torchBtn.visibility = if (hasFlash) View.VISIBLE else View.GONE
@@ -251,7 +352,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
         }
     }
 
-    private fun applyZoomByRatio(targetPercent: Int) {
+    private fun applyZoomByRatio(targetPercent: Int, slot: Int) {
         val cam = camera ?: return
         runCatching {
             val params = cam.parameters
@@ -262,12 +363,13 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             } else {
                 ratios.indices.minByOrNull { kotlin.math.abs(ratios[it] - targetPercent) } ?: 0
             }
-            applyZoom(idx)
+            applyZoom(idx, slot)
         }
     }
 
-    private fun applyZoom(targetIdx: Int) {
+    private fun applyZoom(targetIdx: Int, slot: Int) {
         val cam = camera ?: return
+        val dp = resources.displayMetrics.density
         runCatching {
             val params = cam.parameters
             if (params.isZoomSupported) {
@@ -275,15 +377,18 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
                 params.zoom = clamped
                 cam.parameters = params
                 currentZoomIdx = clamped
-                zoomFloat = clamped.toFloat()
+                selectedZoomSlot = slot
+                refreshZoomSegmentStyle(dp)
                 val ratio = params.zoomRatios?.getOrNull(clamped)?.let { it / 100f } ?: (1f + clamped * 0.1f)
-                zoomLabel.text = String.format(Locale.US, "Zoom %.1fx", ratio)
+                zoomBadge.text = String.format(Locale.US, "%.1fx", ratio)
+                zoomBadge.visibility = if (slot == -1) View.VISIBLE else View.GONE
             }
         }
     }
 
     private fun toggleTorch() {
         val cam = camera ?: return
+        val dp = resources.displayMetrics.density
         runCatching {
             val params = cam.parameters
             val supported = params.supportedFlashModes ?: return
@@ -291,12 +396,12 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
                 params.flashMode = Camera.Parameters.FLASH_MODE_TORCH
                 cam.parameters = params
                 torchOn = true
-                torchBtn.text = "Đèn: Bật"
+                refreshTorchStyle(dp)
             } else if (supported.contains(Camera.Parameters.FLASH_MODE_OFF)) {
                 params.flashMode = Camera.Parameters.FLASH_MODE_OFF
                 cam.parameters = params
                 torchOn = false
-                torchBtn.text = "Đèn: Tắt"
+                refreshTorchStyle(dp)
             }
         }
     }
@@ -338,11 +443,15 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
         }
         camera = null
         torchOn = false
-        if (::torchBtn.isInitialized) torchBtn.text = "Đèn: Tắt"
-        if (::zoomLabel.isInitialized) zoomLabel.text = "Zoom 1.0x"
+        selectedZoomSlot = 0
+        val dp = resources.displayMetrics.density
+        if (::torchBtn.isInitialized) refreshTorchStyle(dp)
+        if (::zoomBadge.isInitialized) zoomBadge.visibility = View.GONE
+        if (zoomButtons.isNotEmpty()) refreshZoomSegmentStyle(dp)
     }
 
     companion object {
         const val EXTRA_QR_RESULT = "qr_result"
+        const val EXTRA_MANUAL_ENTRY = "manual_entry"
     }
 }

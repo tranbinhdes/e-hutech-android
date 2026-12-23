@@ -6,7 +6,7 @@
     android:background="@drawable/widget_bg_gradient"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:padding="12dp">
+    android:padding="11dp">
 
     <LinearLayout
         android:layout_width="0dp"
@@ -59,10 +59,10 @@
             android:background="@drawable/widget_inner_card_bg"
             android:gravity="center_vertical"
             android:orientation="vertical"
-            android:paddingLeft="10dp"
-            android:paddingTop="6dp"
-            android:paddingRight="10dp"
-            android:paddingBottom="6dp">
+            android:paddingLeft="9dp"
+            android:paddingTop="5dp"
+            android:paddingRight="9dp"
+            android:paddingBottom="5dp">
 
             <TextView
                 android:id="@+id/widget_subject"
@@ -72,7 +72,7 @@
                 android:maxLines="2"
                 android:text="Nhật ngữ tăng cường 2"
                 android:textColor="#FFFFFF"
-                android:textSize="13.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -82,7 +82,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="12:30–16:40 • B-08.09"
+                android:text="12:30 • B-08.09"
                 android:textColor="#FDE68A"
                 android:textSize="11sp"
                 android:textStyle="bold" />
@@ -91,7 +91,7 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
+            android:layout_marginTop="6dp"
             android:orientation="horizontal">
 
             <TextView
@@ -99,14 +99,14 @@
                 android:layout_width="0dp"
                 android:layout_height="31dp"
                 android:layout_marginEnd="6dp"
-                android:layout_weight="1.25"
+                android:layout_weight="1.2"
                 android:background="@drawable/widget_white_btn_bg"
                 android:ellipsize="end"
                 android:gravity="center"
                 android:maxLines="1"
                 android:text="Quét QR"
                 android:textColor="#0B1D47"
-                android:textSize="11.5sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
 
             <TextView
@@ -120,39 +120,26 @@
                 android:maxLines="1"
                 android:text="Nhập số"
                 android:textColor="#FFFFFF"
-                android:textSize="11.5sp"
+                android:textSize="11sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
     <LinearLayout
         android:id="@+id/widget_qr_container"
-        android:layout_width="96dp"
-        android:layout_height="wrap_content"
+        android:layout_width="134dp"
+        android:layout_height="134dp"
         android:background="@drawable/widget_qr_card_bg"
         android:gravity="center"
         android:orientation="vertical"
-        android:padding="6dp">
+        android:padding="5dp">
 
         <ImageView
             android:id="@+id/widget_qr_image"
-            android:layout_width="82dp"
-            android:layout_height="82dp"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
             android:contentDescription="Mã QR thẻ sinh viên"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_widget_qr_placeholder" />
-
-        <TextView
-            android:id="@+id/widget_qr_mssv"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="1"
-            android:text="THẺ QR"
-            android:textColor="#0B1D47"
-            android:textSize="9.5sp"
-            android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

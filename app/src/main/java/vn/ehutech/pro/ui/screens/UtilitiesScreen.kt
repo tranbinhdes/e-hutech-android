@@ -721,6 +721,35 @@ fun UtilitiesScreen(
                         NotificationToggleRow("Nhắc trước giờ học (${rs.minutesBefore}p)", rs.enabled) {
                             onUpdateReminderSettings(rs.copy(enabled = it))
                         }
+                        if (rs.enabled) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 2.dp, bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                listOf(10, 15, 30, 45, 60).forEach { mins ->
+                                    val selected = rs.minutesBefore == mins
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onUpdateReminderSettings(rs.copy(minutesBefore = mins)) },
+                                    ) {
+                                        Text(
+                                            text = "${mins}p",
+                                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                            modifier = Modifier.padding(vertical = 7.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         NotificationToggleRow("Bản tin sáng 06:00", rs.dailyBriefEnabled) {
                             onUpdateReminderSettings(rs.copy(dailyBriefEnabled = it))
                         }

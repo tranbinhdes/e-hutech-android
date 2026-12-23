@@ -85,6 +85,7 @@ object EhutechWidgetUpdater {
         val badge: String,
         val subject: String,
         val timeRoom: String,
+        val timeRoomCompact: String,
         val lecturerLine: String,
         val countShort: String,
         val countFull: String,
@@ -103,6 +104,7 @@ object EhutechWidgetUpdater {
                 badge = "eHutech Pro",
                 subject = "Chưa đăng nhập",
                 timeRoom = "Nhấn để đăng nhập HUTECH",
+                timeRoomCompact = "Nhấn để đăng nhập",
                 lecturerLine = "",
                 countShort = "",
                 countFull = "eHutech Pro",
@@ -150,6 +152,7 @@ object EhutechWidgetUpdater {
 
         val subject = nextSession?.subjectName ?: if (todaySessions.isNotEmpty()) "Đã học xong hôm nay" else "Hôm nay không có tiết"
         val timeRoom = nextSession?.let { "${it.startTime}–${it.endTime} • ${it.room}" } ?: "Nhấn để mở Thời khóa biểu"
+        val timeRoomCompact = nextSession?.let { "${it.startTime} • ${it.room}" } ?: "Mở Thời khóa biểu"
         val lecturerLine = nextSession?.lecturer?.takeIf { it.isNotBlank() && it != "—" }?.let { "GV: $it" }.orEmpty()
         val countShort = "${todaySessions.size} buổi"
         val countFull = "$dayName, ${today.format(shortDateFmt)} • ${todaySessions.size} buổi"
@@ -183,6 +186,7 @@ object EhutechWidgetUpdater {
             badge = badge,
             subject = subject,
             timeRoom = timeRoom,
+            timeRoomCompact = timeRoomCompact,
             lecturerLine = lecturerLine,
             countShort = countShort,
             countFull = countFull,
@@ -199,7 +203,7 @@ object EhutechWidgetUpdater {
         if (cachedQrKey == mssv && cachedQrBitmap != null && !cachedQrBitmap!!.isRecycled) {
             return cachedQrBitmap
         }
-        val sizePx = 220
+        val sizePx = 300
         val bmp = runCatching {
             val hints = mapOf(
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
@@ -287,7 +291,7 @@ object EhutechWidgetUpdater {
             WidgetTier.SMALL -> RemoteViews(context.packageName, R.layout.widget_ehutech_small).apply {
                 setTextViewText(R.id.widget_badge, snap.badge)
                 setTextViewText(R.id.widget_subject, snap.subject)
-                setTextViewText(R.id.widget_time_room, snap.timeRoom)
+                setTextViewText(R.id.widget_time_room, snap.timeRoomCompact)
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9001))
                 setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9003))
                 setOnClickPendingIntent(R.id.widget_btn_qr, actionPendingIntent(context, ACTION_OPEN_QR, 9002))
@@ -297,13 +301,11 @@ object EhutechWidgetUpdater {
                 setTextViewText(R.id.widget_badge, snap.badge)
                 setTextViewText(R.id.widget_count, snap.countShort)
                 setTextViewText(R.id.widget_subject, snap.subject)
-                setTextViewText(R.id.widget_time_room, snap.timeRoom)
+                setTextViewText(R.id.widget_time_room, snap.timeRoomCompact)
                 if (qrBitmap != null) {
                     setImageViewBitmap(R.id.widget_qr_image, qrBitmap)
-                    setTextViewText(R.id.widget_qr_mssv, snap.mssv)
                 } else {
                     setImageViewResource(R.id.widget_qr_image, R.drawable.ic_widget_qr_placeholder)
-                    setTextViewText(R.id.widget_qr_mssv, "THẺ QR")
                 }
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9011))
                 setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9012))
@@ -324,10 +326,8 @@ object EhutechWidgetUpdater {
                 setViewVisibility(R.id.widget_exam_line, if (snap.nextExamLine.isNotBlank()) View.VISIBLE else View.GONE)
                 if (qrBitmap != null) {
                     setImageViewBitmap(R.id.widget_qr_image, qrBitmap)
-                    setTextViewText(R.id.widget_qr_mssv, snap.mssv)
                 } else {
                     setImageViewResource(R.id.widget_qr_image, R.drawable.ic_widget_qr_placeholder)
-                    setTextViewText(R.id.widget_qr_mssv, "THẺ QR")
                 }
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9021))
                 setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9022))

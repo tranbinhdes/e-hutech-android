@@ -44,7 +44,7 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Hero Row: Next Class Bento Card + Live Student QR Card -->
+    <!-- Hero Row: Next Class Bento Card + Large Full-Bleed Student QR Card -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -54,7 +54,7 @@
 
         <LinearLayout
             android:layout_width="0dp"
-            android:layout_height="match_parent"
+            android:layout_height="134dp"
             android:layout_marginEnd="10dp"
             android:layout_weight="1"
             android:background="@drawable/widget_inner_card_bg"
@@ -108,33 +108,20 @@
 
         <LinearLayout
             android:id="@+id/widget_qr_container"
-            android:layout_width="102dp"
-            android:layout_height="wrap_content"
+            android:layout_width="134dp"
+            android:layout_height="134dp"
             android:background="@drawable/widget_qr_card_bg"
             android:gravity="center"
             android:orientation="vertical"
-            android:padding="6dp">
+            android:padding="5dp">
 
             <ImageView
                 android:id="@+id/widget_qr_image"
-                android:layout_width="88dp"
-                android:layout_height="88dp"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
                 android:contentDescription="Mã QR thẻ sinh viên"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_widget_qr_placeholder" />
-
-            <TextView
-                android:id="@+id/widget_qr_mssv"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:ellipsize="end"
-                android:gravity="center"
-                android:maxLines="1"
-                android:text="THẺ QR"
-                android:textColor="#0B1D47"
-                android:textSize="9.5sp"
-                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 

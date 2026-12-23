@@ -111,7 +111,7 @@ private val PORTAL_TABS = listOf(
     PortalTab("Thư viện", "https://lib.hutech.edu.vn", "lib.hutech.edu.vn"),
     PortalTab("Workspace", "https://sinhvien.hutech.edu.vn/workspace", "sinhvien.hutech.edu.vn"),
     PortalTab("Học phí", "https://hocvudientu.hutech.edu.vn", "hocvudientu.hutech.edu.vn"),
-    PortalTab("ĐKHP", "https://daotao.hutech.edu.vn/course-registration/", "daotao.hutech.edu.vn"),
+    PortalTab("ĐKHP", "https://hocvudientu.hutech.edu.vn", "hocvudientu.hutech.edu.vn"),
     PortalTab("SSO", "https://sso.hutech.edu.vn/", "sso.hutech.edu.vn"),
 )
 

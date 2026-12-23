@@ -167,7 +167,7 @@ class CryptoVault(context: Context) {
         prefs.edit().putString(KEY_CAMPUS, campusName).apply()
     }
 
-    fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, true)
+    fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, false)
 
     fun setDarkTheme(dark: Boolean) {
         prefs.edit().putBoolean(KEY_DARK_THEME, dark).apply()

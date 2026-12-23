@@ -37,7 +37,7 @@ enum class AcademicsSubTab { GPA, GRADES, COURSES, STUDY }
 enum class UtilitiesSubTab { NOTICES, SV5T, SYSTEM }
 
 data class AppUiState(
-    val darkTheme: Boolean = true,
+    val darkTheme: Boolean = false,
     val activeAccount: SavedAccount? = null,
     val accounts: List<SavedAccount> = emptyList(),
     val selectedTab: MainTab = MainTab.HOME,

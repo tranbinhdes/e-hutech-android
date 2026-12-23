@@ -452,7 +452,7 @@ fun UtilitiesScreen(
                             Triple("Đánh giá Điểm rèn luyện cá nhân", "Chấm điểm ĐRL học kỳ & nộp minh chứng", "https://sinhvien.hutech.edu.vn/workspace"),
                             Triple("Đánh giá Giảng viên / Khảo sát", "Khảo sát hoạt động giảng dạy (bắt buộc để xem điểm)", "https://sinhvien.hutech.edu.vn/workspace"),
                             Triple("Học vụ điện tử & Giấy xác nhận", "Xem học phí, xin giấy xác nhận sinh viên, bảng điểm", "https://hocvudientu.hutech.edu.vn"),
-                            Triple("Đăng ký học phần (ĐKHP)", "Cổng đăng ký môn học chính thức", "https://daotao.hutech.edu.vn/course-registration/"),
+                            Triple("Đăng ký học phần (ĐKHP)", "Cổng học vụ điện tử & đăng ký môn học chính thức", "https://hocvudientu.hutech.edu.vn"),
                             Triple("Cổng Sinh viên 5 tốt (Phòng CTSV)", "Tiêu chuẩn, đợt xét & hướng dẫn SV5T", "https://www.hutech.edu.vn/phongctsv/sinh-vien-5-tot"),
                             Triple("Phản ánh - Góp ý & Hỗ trợ SV", "Gửi phản ánh, đề xuất trực tuyến tới nhà trường", "https://sinhvien.hutech.edu.vn/workspace"),
                         )

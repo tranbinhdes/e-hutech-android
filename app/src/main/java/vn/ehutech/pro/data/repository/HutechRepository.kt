@@ -301,6 +301,18 @@ class HutechRepository(
         val birthYear2: String?,
     )
 
+    private fun normalizePersonName(name: String): String =
+        name.trim().replace(Regex("\\s+"), " ").lowercase()
+
+    private fun formatLecturerWithDup(entry: LecturerEntry, duplicateNames: Set<String>): String {
+        val norm = normalizePersonName(entry.name)
+        return if (norm in duplicateNames && !entry.birthYear2.isNullOrBlank()) {
+            "${entry.name} (${entry.birthYear2})"
+        } else {
+            entry.name
+        }
+    }
+
     private fun parseTimetable(raw: String): List<ScheduleSession> = runCatching {
         val arr = JSONArray(raw)
         data class RawSession(
@@ -319,7 +331,7 @@ class HutechRepository(
         )
 
         val rawSessions = mutableListOf<RawSession>()
-        val nameToCodes = mutableMapOf<String, MutableSet<String>>()
+        val seenPairs = mutableListOf<Pair<String, String>>()
 
         for (i in 0 until arr.length()) {
             val subj = arr.optJSONObject(i) ?: continue
@@ -338,8 +350,9 @@ class HutechRepository(
                 val numP = d.optInt("so_tiet", 3)
                 val detailGvList = extractLecturerEntries(d).ifEmpty { subjGvList }
                 detailGvList.forEach { entry ->
-                    if (entry.staffCode.isNotBlank()) {
-                        nameToCodes.getOrPut(entry.name.lowercase()) { mutableSetOf() }.add(entry.staffCode.uppercase())
+                    val idKey = entry.staffCode.ifBlank { entry.birthYear2.orEmpty() }
+                    if (idKey.isNotBlank()) {
+                        seenPairs.add(normalizePersonName(entry.name) to idKey)
                     }
                 }
                 val credits = d.optString("so_tc", d.optString("so_tin_chi", "")).takeIf { it.isNotBlank() && it != "null" } ?: subjCredits
@@ -364,15 +377,11 @@ class HutechRepository(
             }
         }
 
-        // Chỉ gắn biệt danh 2 số cuối năm sinh khi có từ 2 giảng viên khác mã trùng họ tên
-        val duplicateNames = nameToCodes.filterValues { it.size > 1 }.keys
+        // Đối chiếu toàn bộ giảng viên đã từng gặp trên tất cả học kỳ/tài khoản -> chỉ gắn (yy) cho người trùng họ tên
+        val duplicateNames = vault.recordAndGetDuplicateLecturerNames(seenPairs)
         rawSessions.map { r ->
             val formattedLecturers = r.lecturerEntries.map { entry ->
-                if (entry.name.lowercase() in duplicateNames && !entry.birthYear2.isNullOrBlank()) {
-                    "${entry.name} (${entry.birthYear2})"
-                } else {
-                    entry.name
-                }
+                formatLecturerWithDup(entry, duplicateNames)
             }.distinct()
             ScheduleSession(
                 subjectCode = r.subjectCode,
@@ -567,28 +576,34 @@ class HutechRepository(
 
     private fun parseCourseSections(raw: String, semesterCode: String): List<CourseSection> = runCatching {
         val arr = JSONArray(raw)
-        buildList {
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val info = o.optJSONObject("json_thong_tin") ?: JSONObject()
-                val keyCheck = o.optClean("key_check", "key_lop_hoc_phan")
-                val gvList = extractLecturerEntries(info).ifEmpty { extractLecturerEntries(o) }
-                val gvText = gvList.map { it.name }.distinct().joinToString(", ")
-                    .ifBlank { info.optClean("ten_giang_vien", fallback = "—") }
-                add(
-                    CourseSection(
-                        keyCheck = keyCheck,
-                        semesterCode = semesterCode,
-                        subjectCode = info.optClean("ma_mon_hoc", fallback = "—"),
-                        subjectName = info.optClean("ten_mon_hoc", fallback = "Học phần"),
-                        group = info.optClean("nhom_to"),
-                        credits = info.optClean("so_tin_chi", fallback = "—"),
-                        lecturer = gvText,
-                        room = info.optClean("phong_hoc", fallback = "—"),
-                        scheduleText = info.optClean("thoi_gian_hoc"),
-                    ),
-                )
+        val rawItems = mutableListOf<Triple<JSONObject, JSONObject, List<LecturerEntry>>>()
+        val seenPairs = mutableListOf<Pair<String, String>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val info = o.optJSONObject("json_thong_tin") ?: JSONObject()
+            val gvList = extractLecturerEntries(info).ifEmpty { extractLecturerEntries(o) }
+            gvList.forEach { entry ->
+                val idKey = entry.staffCode.ifBlank { entry.birthYear2.orEmpty() }
+                if (idKey.isNotBlank()) seenPairs.add(normalizePersonName(entry.name) to idKey)
             }
+            rawItems.add(Triple(o, info, gvList))
+        }
+        val duplicateNames = vault.recordAndGetDuplicateLecturerNames(seenPairs)
+        rawItems.map { (o, info, gvList) ->
+            val keyCheck = o.optClean("key_check", "key_lop_hoc_phan")
+            val gvText = gvList.map { formatLecturerWithDup(it, duplicateNames) }.distinct().joinToString(", ")
+                .ifBlank { info.optClean("ten_giang_vien", fallback = "—") }
+            CourseSection(
+                keyCheck = keyCheck,
+                semesterCode = semesterCode,
+                subjectCode = info.optClean("ma_mon_hoc", fallback = "—"),
+                subjectName = info.optClean("ten_mon_hoc", fallback = "Học phần"),
+                group = info.optClean("nhom_to"),
+                credits = info.optClean("so_tin_chi", fallback = "—"),
+                lecturer = gvText,
+                room = info.optClean("phong_hoc", fallback = "—"),
+                scheduleText = info.optClean("thoi_gian_hoc"),
+            )
         }
     }.getOrDefault(emptyList())
 
@@ -599,18 +614,29 @@ class HutechRepository(
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val lt = o.optJSONObject("lich_trinh") ?: JSONObject()
-                val date = lt.optString("ngay_hoc", "—")
-                val tiet = lt.optString("tiet_hoc", lt.optString("ca_hoc", ""))
-                val statusRaw = o.optString("trang_thai", o.optString("status", ""))
-                val isPresent = statusRaw.contains("co_mat", true) || statusRaw.contains("có mặt", true) || o.optBoolean("da_diem_danh", false)
-                val isAbsent = statusRaw.contains("vang", true) || statusRaw.contains("vắng", true)
+                val dd = o.optJSONObject("diem_danh") ?: JSONObject()
+                val date = lt.optClean("ngay_hoc", fallback = "—")
+                val bd = lt.optClean("gio_bat_dau")
+                val kt = lt.optClean("gio_ket_thuc")
+                val phong = lt.optClean("ma_phong", "phong_hoc")
+                val timeRoom = buildList {
+                    if (bd.isNotBlank() && kt.isNotBlank()) add("${normalizeTimeHhMm(bd)}–${normalizeTimeHhMm(kt)}")
+                    else {
+                        val tiet = lt.optClean("tiet_hoc", "ca_hoc")
+                        if (tiet.isNotBlank()) add(tiet)
+                    }
+                    if (phong.isNotBlank()) add(phong)
+                }.joinToString(" • ")
+
+                val ketQua = dd.optClean("ket_qua").ifBlank { o.optClean("trang_thai", "status") }.lowercase()
+                val isPresent = ketQua == "co_mat" || ketQua.contains("co_mat") || ketQua.contains("có mặt") || o.optBoolean("da_diem_danh", false)
+                val isAbsent = ketQua == "vang_mat" || ketQua == "vang" || ketQua.contains("vang") || ketQua.contains("vắng")
                 val label = when {
                     isPresent -> "Có mặt"
-                    isAbsent -> "Vắng"
-                    statusRaw.isNotBlank() -> statusRaw
+                    isAbsent -> "Vắng mặt"
                     else -> "Chưa điểm danh"
                 }
-                add(AttendanceLogItem(date, tiet, label, isPresent, isAbsent))
+                add(AttendanceLogItem(date, timeRoom, label, isPresent, isAbsent))
             }
         }
     }.getOrDefault(emptyList())

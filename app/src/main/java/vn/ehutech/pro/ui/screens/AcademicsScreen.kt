@@ -480,13 +480,21 @@ fun AcademicsScreen(
                 val selectedSec = state.selectedSection
                 if (selectedSec != null) {
                     item {
+                        val detailGv = selectedSec.lecturer.takeIf { it.isNotBlank() && it != "—" }
+                            ?: scheduleByCode[selectedSec.subjectCode.trim().uppercase()]?.lecturer.orEmpty()
+                        val detailSub = buildList {
+                            if (selectedSec.subjectCode.isNotBlank() && selectedSec.subjectCode != "—") add(selectedSec.subjectCode)
+                            if (detailGv.isNotBlank()) add("GV: $detailGv")
+                        }.joinToString(" • ")
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { onSelectSection(null) }) {
                                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại")
                             }
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(selectedSec.subjectName, style = MaterialTheme.typography.titleMedium)
-                                Text("${selectedSec.subjectCode} • GV: ${selectedSec.lecturer}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (detailSub.isNotBlank()) {
+                                    Text(detailSub, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }

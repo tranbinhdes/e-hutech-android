@@ -235,6 +235,43 @@ class CryptoVault(context: Context) {
         prefs.edit().putString(KEY_STUDY_NOTES, arr.toString()).apply()
     }
 
+    fun recordAndGetDuplicateLecturerNames(entries: Collection<Pair<String, String>>): Set<String> = synchronized(vaultLock) {
+        val map = mutableMapOf<String, MutableSet<String>>()
+        val raw = prefs.getString(KEY_LECTURER_REGISTRY, null)
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val obj = JSONObject(raw)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val name = keys.next()
+                    val arr = obj.optJSONArray(name) ?: continue
+                    val set = map.getOrPut(name) { mutableSetOf() }
+                    for (i in 0 until arr.length()) {
+                        val c = arr.optString(i)
+                        if (c.isNotBlank()) set.add(c)
+                    }
+                }
+            }
+        }
+        var changed = false
+        for ((normName, code) in entries) {
+            if (normName.isBlank() || code.isBlank()) continue
+            if (map.getOrPut(normName) { mutableSetOf() }.add(code.uppercase())) {
+                changed = true
+            }
+        }
+        if (changed) {
+            val out = JSONObject()
+            map.forEach { (k, codes) ->
+                val a = JSONArray()
+                codes.forEach { a.put(it) }
+                out.put(k, a)
+            }
+            prefs.edit().putString(KEY_LECTURER_REGISTRY, out.toString()).apply()
+        }
+        map.filterValues { it.size > 1 }.keys.toSet()
+    }
+
     fun getSeenNoticeUrls(): Set<String> {
         val fifoRaw = prefs.getString(KEY_SEEN_NOTICES_FIFO, null)
         if (!fifoRaw.isNullOrBlank()) {
@@ -366,6 +403,7 @@ class CryptoVault(context: Context) {
         private const val KEY_REM_NEWS_GRAD = "rem_news_grad"
         private const val KEY_SEEN_NOTICES = "seen_notice_urls"
         private const val KEY_SEEN_NOTICES_FIFO = "seen_notice_urls_fifo"
+        private const val KEY_LECTURER_REGISTRY = "lecturer_name_codes_v1"
         private const val KEY_SV5T_EVIDENCE = "sv5t_evidences"
         private const val KEY_STUDY_NOTES = "study_notes_v1"
     }

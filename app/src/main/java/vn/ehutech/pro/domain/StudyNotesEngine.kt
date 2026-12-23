@@ -61,31 +61,37 @@ object StudyNotesEngine {
 
     /** Trả lời câu hỏi ôn tập bằng cách truy xuất các đoạn lý thuyết liên quan nhất trong tài liệu đã nạp. */
     fun searchTheory(question: String, notes: List<StudyNote>, maxResults: Int = 3): List<StudyAnswer> {
-        val qTokens = tokenize(question)
-        if (qTokens.isEmpty() || notes.isEmpty()) return emptyList()
+        val qTokens = tokenize(question).distinct()
+        if (qTokens.isEmpty() || notes.isEmpty() || maxResults <= 0) return emptyList()
 
         val allChunks = notes.flatMap { note ->
             splitChunks(note.content).map { chunk -> note.subject to chunk }
         }
         if (allChunks.isEmpty()) return emptyList()
 
-        val tokenizedDocs = allChunks.map { (_, chunk) -> tokenize(chunk) }
+        val tokenizedDocs = allChunks.map { (subject, chunk) -> tokenize("$subject $chunk") }
         val docCount = tokenizedDocs.size.toDouble()
+        val avgLen = tokenizedDocs.map { it.size }.average().coerceAtLeast(1.0)
         val df = mutableMapOf<String, Int>()
         tokenizedDocs.forEach { tokens ->
             tokens.toSet().forEach { t -> df[t] = (df[t] ?: 0) + 1 }
         }
 
+        val k1 = 1.2
+        val b = 0.75
         val scored = allChunks.mapIndexedNotNull { idx, (subject, chunk) ->
             val docTokens = tokenizedDocs[idx]
             if (docTokens.isEmpty()) return@mapIndexedNotNull null
             val tf = docTokens.groupingBy { it }.eachCount()
+            val dl = docTokens.size.toDouble()
             var score = 0.0
             qTokens.forEach { qt ->
                 val count = tf[qt] ?: 0
                 if (count > 0) {
                     val idf = ln((docCount + 1.0) / ((df[qt] ?: 0) + 1.0)) + 1.0
-                    score += (1.0 + ln(count.toDouble())) * idf
+                    val num = count * (k1 + 1.0)
+                    val den = count + k1 * (1.0 - b + b * (dl / avgLen))
+                    score += (num / den) * idf
                 }
             }
             if (score > 0.0) StudyAnswer(subject, chunk, score) else null
@@ -96,9 +102,13 @@ object StudyNotesEngine {
 
     /** Tóm tắt nhanh tối đa 5 ý trọng tâm từ tài liệu lý thuyết. */
     fun summarizeNote(content: String, maxPoints: Int = 5): List<String> {
+        if (maxPoints <= 0) return emptyList()
         val sentences = content.split(Regex("[\\n]+|(?<=[.!?])\\s+"))
             .map { it.trim().removePrefix("-").removePrefix("•").removePrefix("*").trim() }
             .filter { it.length in 20..260 }
+        if (sentences.isEmpty()) {
+            return content.trim().takeIf { it.isNotBlank() }?.let { listOf(it.take(240)) } ?: emptyList()
+        }
         if (sentences.size <= maxPoints) return sentences
 
         val allTokens = sentences.flatMap { tokenize(it) }
@@ -118,29 +128,38 @@ object StudyNotesEngine {
 
     /** Tự sinh thẻ Flashcard ôn tập từ các định nghĩa dạng "Khái niệm: Giải thích" hoặc "X là ...". */
     fun generateFlashcards(notes: List<StudyNote>, maxCards: Int = 12): List<StudyFlashcard> {
+        if (maxCards <= 0) return emptyList()
         val cards = mutableListOf<StudyFlashcard>()
+        val seenFronts = mutableSetOf<String>()
         for (note in notes) {
             val lines = note.content.split(Regex("[\\n]+"))
                 .map { it.trim().removePrefix("-").removePrefix("•").removePrefix("*").trim() }
             for (line in lines) {
                 if (line.length < 18) continue
                 val colonIdx = line.indexOf(':')
-                if (colonIdx in 3..65 && colonIdx < line.length - 10) {
+                val isUrlOrTime = colonIdx > 0 && (
+                    line.substring(colonIdx).startsWith("://") ||
+                        (line[colonIdx - 1].isDigit() && colonIdx + 1 < line.length && line[colonIdx + 1].isDigit())
+                    )
+                if (colonIdx in 3..65 && colonIdx < line.length - 10 && !isUrlOrTime) {
                     val term = line.substring(0, colonIdx).trim()
                     val def = line.substring(colonIdx + 1).trim()
-                    if (term.isNotBlank() && def.length >= 10) {
+                    if (term.isNotBlank() && def.length >= 10 && seenFronts.add(term.lowercase())) {
                         cards.add(StudyFlashcard(front = term, back = def, subject = note.subject))
                     }
                 } else {
                     val laMatch = Regex("""^(.{3,55}?)\s+là\s+(.{10,})$""", RegexOption.IGNORE_CASE).find(line)
                     if (laMatch != null) {
-                        cards.add(
-                            StudyFlashcard(
-                                front = "${laMatch.groupValues[1].trim()} là gì?",
-                                back = line,
-                                subject = note.subject,
-                            ),
-                        )
+                        val front = "${laMatch.groupValues[1].trim()} là gì?"
+                        if (seenFronts.add(front.lowercase())) {
+                            cards.add(
+                                StudyFlashcard(
+                                    front = front,
+                                    back = line,
+                                    subject = note.subject,
+                                ),
+                            )
+                        }
                     }
                 }
                 if (cards.size >= maxCards) return cards

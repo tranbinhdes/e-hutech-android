@@ -9,17 +9,22 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Assignment
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -48,10 +53,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,19 +111,26 @@ fun HomeScreen(
     var showAccountSwitcher by remember { mutableStateOf(false) }
     val dateFmt = remember { DateTimeFormatter.ofPattern("dd/MM/yyyy") }
     val timeFmt = remember { DateTimeFormatter.ofPattern("HH:mm") }
-    val today = remember { LocalDate.now() }
-    val tomorrow = remember { today.plusDays(1) }
-    val todayStr = remember { today.format(dateFmt) }
-    val tomorrowStr = remember { tomorrow.format(dateFmt) }
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L)
+            now = LocalDateTime.now()
+        }
+    }
+    val today = now.toLocalDate()
+    val tomorrow = today.plusDays(1)
+    val todayStr = today.format(dateFmt)
+    val tomorrowStr = tomorrow.format(dateFmt)
 
-    val todaySessions = remember(state.schedule) {
+    val todaySessions = remember(state.schedule, todayStr) {
         state.schedule.filter { it.dateStr == todayStr }.sortedBy { it.startPeriod }
     }
-    val tomorrowSessions = remember(state.schedule) {
+    val tomorrowSessions = remember(state.schedule, tomorrowStr) {
         state.schedule.filter { it.dateStr == tomorrowStr }.sortedBy { it.startPeriod }
     }
-    val nextSessionInfo = remember(todaySessions, tomorrowSessions) {
-        findNextSession(todaySessions, tomorrowSessions, dateFmt, timeFmt)
+    val nextSessionInfo = remember(todaySessions, tomorrowSessions, now) {
+        findNextSession(todaySessions, tomorrowSessions, dateFmt, timeFmt, now)
     }
 
     val upcomingExams14d = remember(state.exams) {
@@ -124,12 +138,10 @@ fun HomeScreen(
     }
     val gpa = state.gpaAnalysis
 
-    val greeting = remember {
-        when (LocalTime.now().hour) {
-            in 5..11 -> "Chào buổi sáng"
-            in 12..17 -> "Chào buổi chiều"
-            else -> "Chào buổi tối"
-        }
+    val greeting = when (now.hour) {
+        in 5..11 -> "Chào buổi sáng"
+        in 12..17 -> "Chào buổi chiều"
+        else -> "Chào buổi tối"
     }
 
     // Dịch vụ Cổng Sinh viên (sinhvien.hutech.edu.vn/workspace) — không trùng với thanh điều hướng dưới
@@ -144,12 +156,13 @@ fun HomeScreen(
         )
     }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp + navBarBottom),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // 1. Header Sinh viên
@@ -274,7 +287,7 @@ fun HomeScreen(
                         }
                     } else {
                         Text(
-                            text = "Hôm nay không có tiết học",
+                            text = if (todaySessions.isNotEmpty()) "Đã hoàn thành lịch học hôm nay" else "Hôm nay không có tiết học",
                             color = Color.White,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.Bold,
@@ -345,7 +358,7 @@ fun HomeScreen(
                 CompactMetricCard(
                     label = "Thi 14 ngày",
                     value = "${upcomingExams14d.size}",
-                    sub = upcomingExams14d.firstOrNull()?.daysUntil?.let { "Còn ${it}n" } ?: "Trống",
+                    sub = upcomingExams14d.mapNotNull { it.daysUntil }.minOrNull()?.let { "Còn ${it}n" } ?: "Trống",
                     accent = if (upcomingExams14d.isNotEmpty()) HutechColors.Crimson else HutechColors.Emerald,
                     modifier = Modifier.weight(1f),
                     onClick = { onOpenSchedule(ScheduleSubTab.EXAMS) },
@@ -426,6 +439,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 24.dp),
@@ -603,8 +617,8 @@ private fun findNextSession(
     tomorrowSessions: List<ScheduleSession>,
     dateFmt: DateTimeFormatter,
     timeFmt: DateTimeFormatter,
+    now: LocalDateTime = LocalDateTime.now(),
 ): NextSessionInfo {
-    val now = LocalDateTime.now()
     for (s in todaySessions) {
         val d = runCatching { LocalDate.parse(s.dateStr, dateFmt) }.getOrNull() ?: continue
         val start = runCatching { LocalDateTime.of(d, LocalTime.parse(s.startTime.take(5), timeFmt)) }.getOrNull() ?: continue
@@ -622,5 +636,5 @@ private fun findNextSession(
     if (tmr != null) {
         return NextSessionInfo("NGÀY MAI • ${AcademicAnalyzer.dayLabel(tmr.dayOfWeek)}", tmr)
     }
-    return NextSessionInfo("HÔM NAY", null)
+    return NextSessionInfo(if (todaySessions.isNotEmpty()) "HOÀN THÀNH" else "HÔM NAY", null)
 }

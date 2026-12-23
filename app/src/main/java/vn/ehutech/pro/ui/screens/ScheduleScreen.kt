@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,7 +24,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.CalendarToday
@@ -156,11 +161,18 @@ fun ScheduleScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 Text(
                     text = if (state.scheduleSubTab == ScheduleSubTab.TIMETABLE) "Thời khóa biểu" else "Lịch thi",
                     style = MaterialTheme.typography.headlineMedium,
-                    fontSize = 21.sp,
+                    fontSize = 19.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 if (state.scheduleSubTab == ScheduleSubTab.TIMETABLE) {
                     IconButton(onClick = onExportIcs, modifier = Modifier.size(32.dp)) {
@@ -168,7 +180,7 @@ fun ScheduleScreen(
                             Icons.Rounded.Download,
                             contentDescription = "Xuất lịch .ics",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(19.dp),
                         )
                     }
                 }
@@ -257,9 +269,10 @@ fun ScheduleScreen(
         }
 
         // Nội dung danh sách
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp + navBarBottom),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (state.scheduleSubTab == ScheduleSubTab.TIMETABLE) {
@@ -469,7 +482,7 @@ private fun ClassicTimetableCard(
         Color(0xFFB45309), // Amber
         Color(0xFF0E7490), // Cyan/Teal
     )
-    val stripeColor = stripePalette[abs(session.subjectCode.hashCode()) % stripePalette.size]
+    val stripeColor = stripePalette[Math.floorMod(session.subjectCode.hashCode(), stripePalette.size)]
     val endPeriod = session.startPeriod + session.numPeriods - 1
     val lecturerSummary = remember(session.lecturers, session.lecturer) {
         when {
@@ -614,6 +627,7 @@ private fun SessionDetailSheetContent(session: ScheduleSession) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
             .padding(horizontal = 20.dp)
             .padding(bottom = 24.dp),
@@ -784,58 +798,67 @@ private fun buildSemesterSubjectBlocks(
                 if (first.credits.isNotBlank()) add("${first.credits} TC")
             }
 
-            // Gộp các tuần liên tiếp cùng Thứ + Tiết + Phòng thành 1 dòng gọn gàng giống e-HUTECH gốc
-            val runs = mutableListOf<SemesterScheduleRun>()
-            var curStartDate: LocalDate? = null
-            var curEndDate: LocalDate? = null
-            var curSample: ScheduleSession? = null
+            // Phân nhóm theo (Thứ, Tiết BĐ, Số tiết, Phòng) TRƯỚC khi gộp tuần liên tiếp
+            // (sửa lỗi vỡ thành 20 dòng riêng khi 1 môn học ≥2 buổi/tuần như Thứ 4 + Thứ 7)
+            data class SlotKey(val dayOfWeek: Int, val startPeriod: Int, val numPeriods: Int, val room: String)
 
-            fun flushRun() {
-                val s = curSample ?: return
-                val d1 = curStartDate
-                val d2 = curEndDate
-                val rangeStr = if (d1 != null && d2 != null) {
-                    val mon = d1.with(DayOfWeek.MONDAY)
-                    val sun = d2.with(DayOfWeek.SUNDAY)
-                    "${mon.format(shortDayFmt)} – ${sun.format(dateFmt)}"
-                } else {
-                    s.dateStr
-                }
-                runs.add(
-                    SemesterScheduleRun(
-                        dayOfWeek = s.dayOfWeek,
-                        startPeriod = s.startPeriod,
-                        numPeriods = s.numPeriods,
-                        room = s.room,
-                        dateRangeLabel = rangeStr,
-                        sampleSession = s,
-                    ),
-                )
-            }
+            val runsWithStart = mutableListOf<Pair<LocalDate, SemesterScheduleRun>>()
+            enrichedList
+                .groupBy { SlotKey(it.dayOfWeek, it.startPeriod, it.numPeriods, it.room) }
+                .values
+                .forEach { slotSessions ->
+                    val sortedSlot = slotSessions.sortedBy {
+                        runCatching { LocalDate.parse(it.dateStr, dateFmt) }.getOrNull() ?: LocalDate.MAX
+                    }
+                    var curStartDate: LocalDate? = null
+                    var curEndDate: LocalDate? = null
+                    var curSample: ScheduleSession? = null
 
-            for (item in enrichedList) {
-                val parsed = runCatching { LocalDate.parse(item.dateStr, dateFmt) }.getOrNull()
-                val prev = curSample
-                val prevEnd = curEndDate
-                val canMerge = prev != null &&
-                    parsed != null &&
-                    prevEnd != null &&
-                    prev.dayOfWeek == item.dayOfWeek &&
-                    prev.startPeriod == item.startPeriod &&
-                    prev.numPeriods == item.numPeriods &&
-                    prev.room == item.room &&
-                    !parsed.isAfter(prevEnd.plusDays(7))
+                    fun flushRun() {
+                        val s = curSample ?: return
+                        val d1 = curStartDate
+                        val d2 = curEndDate
+                        val rangeStr = if (d1 != null && d2 != null) {
+                            val mon = d1.with(DayOfWeek.MONDAY)
+                            val sun = d2.with(DayOfWeek.SUNDAY)
+                            "${mon.format(shortDayFmt)} – ${sun.format(dateFmt)}"
+                        } else {
+                            s.dateStr
+                        }
+                        runsWithStart.add(
+                            (d1 ?: LocalDate.MAX) to SemesterScheduleRun(
+                                dayOfWeek = s.dayOfWeek,
+                                startPeriod = s.startPeriod,
+                                numPeriods = s.numPeriods,
+                                room = s.room,
+                                dateRangeLabel = rangeStr,
+                                sampleSession = s,
+                            ),
+                        )
+                    }
 
-                if (canMerge) {
-                    curEndDate = parsed
-                } else {
+                    for (item in sortedSlot) {
+                        val parsed = runCatching { LocalDate.parse(item.dateStr, dateFmt) }.getOrNull()
+                        val prevEnd = curEndDate
+                        val canMerge = curSample != null &&
+                            parsed != null &&
+                            prevEnd != null &&
+                            !parsed.isAfter(prevEnd.plusDays(7))
+                        if (canMerge) {
+                            curEndDate = parsed
+                        } else {
+                            flushRun()
+                            curSample = item
+                            curStartDate = parsed
+                            curEndDate = parsed
+                        }
+                    }
                     flushRun()
-                    curSample = item
-                    curStartDate = parsed
-                    curEndDate = parsed
                 }
-            }
-            flushRun()
+
+            val runs = runsWithStart
+                .sortedWith(compareBy({ it.first }, { it.second.dayOfWeek }, { it.second.startPeriod }))
+                .map { it.second }
 
             SemesterSubjectBlock(
                 subjectCode = first.subjectCode,

@@ -1,5 +1,7 @@
 package vn.ehutech.pro.data.repository
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import vn.ehutech.pro.data.local.CryptoVault
@@ -33,6 +35,7 @@ class HutechRepository(
     val apiClient: HutechApiClient = HutechApiClient(),
     val portalClient: HutechPortalClient = HutechPortalClient(),
 ) {
+    private val reauthMutex = Mutex()
 
     suspend fun login(username: String, password: String): RepoResult<SavedAccount> {
         val cleanUser = username.trim()
@@ -90,19 +93,31 @@ class HutechRepository(
         return demo
     }
 
-    private suspend fun refreshToken(account: SavedAccount): String? {
-        if (account.isDemo || account.password.isBlank()) return null
+    private suspend fun refreshToken(account: SavedAccount, failedToken: String): String? = reauthMutex.withLock {
+        if (account.isDemo || account.password.isBlank()) return@withLock null
+        val latest = currentToken(account)
+        if (latest.isNotBlank() && latest != failedToken) return@withLock latest
         val resp = apiClient.login(account.username, account.password, account.deviceUuid)
-        if (!resp.ok) return null
+        if (!resp.ok) return@withLock null
         val newToken = runCatching { extractToken(JSONObject(resp.body)) }.getOrNull()
         if (!newToken.isNullOrBlank()) {
             vault.updateToken(account.username, newToken)
         }
-        return newToken
+        newToken
     }
 
     private fun currentToken(account: SavedAccount): String =
         vault.getAccounts().firstOrNull { it.username == account.username }?.token?.ifBlank { account.token } ?: account.token
+
+    fun loadCachedSchedule(account: SavedAccount): List<ScheduleSession> {
+        val raw = vault.getCachedJson("tkb_${account.username}", Long.MAX_VALUE) ?: return emptyList()
+        return parseTimetable(raw)
+    }
+
+    fun loadCachedExams(account: SavedAccount): List<ExamItem> {
+        val raw = vault.getCachedJson("exams_${account.username}", Long.MAX_VALUE) ?: return emptyList()
+        return parseExams(raw)
+    }
 
     suspend fun fetchSchedule(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<ScheduleSession>> {
         if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoSchedule())
@@ -115,7 +130,8 @@ class HutechRepository(
             }
         }
 
-        val resp = apiClient.getTimetable(currentToken(account)) { refreshToken(account) }
+        val tok = currentToken(account)
+        val resp = apiClient.getTimetable(tok) { refreshToken(account, tok) }
         if (!resp.ok) {
             vault.getCachedJson(cacheKey, Long.MAX_VALUE)?.let { stale ->
                 return RepoResult.Success(parseTimetable(stale), fromCache = true)
@@ -123,8 +139,16 @@ class HutechRepository(
             return RepoResult.Error(resp.errorMessage)
         }
 
+        val isValidArray = runCatching { JSONArray(resp.body); true }.getOrDefault(false)
+        if (!isValidArray) {
+            vault.getCachedJson(cacheKey, Long.MAX_VALUE)?.let { stale ->
+                return RepoResult.Success(parseTimetable(stale), fromCache = true)
+            }
+            return RepoResult.Error("Dữ liệu thời khóa biểu không hợp lệ.")
+        }
+        val parsed = parseTimetable(resp.body)
         vault.saveCachedJson(cacheKey, resp.body)
-        return RepoResult.Success(parseTimetable(resp.body))
+        return RepoResult.Success(parsed)
     }
 
     suspend fun fetchExams(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<ExamItem>> {
@@ -137,15 +161,24 @@ class HutechRepository(
             }
         }
 
-        val resp = apiClient.getExams(currentToken(account)) { refreshToken(account) }
+        val tok = currentToken(account)
+        val resp = apiClient.getExams(tok) { refreshToken(account, tok) }
         if (!resp.ok) {
             vault.getCachedJson(cacheKey, Long.MAX_VALUE)?.let { stale ->
                 return RepoResult.Success(parseExams(stale), fromCache = true)
             }
             return RepoResult.Error(resp.errorMessage)
         }
+        val isValidArray = runCatching { JSONArray(resp.body); true }.getOrDefault(false)
+        if (!isValidArray) {
+            vault.getCachedJson(cacheKey, Long.MAX_VALUE)?.let { stale ->
+                return RepoResult.Success(parseExams(stale), fromCache = true)
+            }
+            return RepoResult.Error("Dữ liệu lịch thi không hợp lệ.")
+        }
+        val parsed = parseExams(resp.body)
         vault.saveCachedJson(cacheKey, resp.body)
-        return RepoResult.Success(parseExams(resp.body))
+        return RepoResult.Success(parsed)
     }
 
     suspend fun fetchGrades(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<SemesterGrades>> {
@@ -158,41 +191,54 @@ class HutechRepository(
             }
         }
 
-        val resp = apiClient.getGrades(currentToken(account)) { refreshToken(account) }
+        val tok = currentToken(account)
+        val resp = apiClient.getGrades(tok) { refreshToken(account, tok) }
         if (!resp.ok) {
             vault.getCachedJson(cacheKey, Long.MAX_VALUE)?.let { stale ->
                 return RepoResult.Success(parseGrades(stale), fromCache = true)
             }
             return RepoResult.Error(resp.errorMessage)
         }
+        val isValidArray = runCatching { JSONArray(resp.body); true }.getOrDefault(false)
+        if (!isValidArray) {
+            vault.getCachedJson(cacheKey, Long.MAX_VALUE)?.let { stale ->
+                return RepoResult.Success(parseGrades(stale), fromCache = true)
+            }
+            return RepoResult.Error("Dữ liệu bảng điểm không hợp lệ.")
+        }
+        val parsed = parseGrades(resp.body)
         vault.saveCachedJson(cacheKey, resp.body)
-        return RepoResult.Success(parseGrades(resp.body))
+        return RepoResult.Success(parsed)
     }
 
     suspend fun fetchSemesters(account: SavedAccount): RepoResult<List<SemesterOption>> {
         if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoSemesters())
-        val resp = apiClient.getSemesters(currentToken(account)) { refreshToken(account) }
+        val tok = currentToken(account)
+        val resp = apiClient.getSemesters(tok) { refreshToken(account, tok) }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
         return RepoResult.Success(parseSemesters(resp.body))
     }
 
     suspend fun fetchCourseSections(account: SavedAccount, semesterCode: String): RepoResult<List<CourseSection>> {
         if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoCourseSections())
-        val resp = apiClient.searchCourseSections(currentToken(account), listOf(semesterCode)) { refreshToken(account) }
+        val tok = currentToken(account)
+        val resp = apiClient.searchCourseSections(tok, listOf(semesterCode)) { refreshToken(account, tok) }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
         return RepoResult.Success(parseCourseSections(resp.body, semesterCode))
     }
 
     suspend fun fetchCourseAttendance(account: SavedAccount, keyCheck: String): RepoResult<List<AttendanceLogItem>> {
         if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoAttendanceLogs())
-        val resp = apiClient.getCourseAttendance(currentToken(account), keyCheck) { refreshToken(account) }
+        val tok = currentToken(account)
+        val resp = apiClient.getCourseAttendance(tok, keyCheck) { refreshToken(account, tok) }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
         return RepoResult.Success(parseAttendanceLogs(resp.body))
     }
 
     suspend fun fetchCourseStudents(account: SavedAccount, keyCheck: String): RepoResult<List<ClassStudent>> {
         if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoClassStudents())
-        val resp = apiClient.getCourseStudents(currentToken(account), keyCheck) { refreshToken(account) }
+        val tok = currentToken(account)
+        val resp = apiClient.getCourseStudents(tok, keyCheck) { refreshToken(account, tok) }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
         return RepoResult.Success(parseClassStudents(resp.body))
     }
@@ -209,14 +255,15 @@ class HutechRepository(
         val realClass = me.classCode.trim()
         if (realClass.isBlank()) return account
 
+        val latest = vault.getAccounts().firstOrNull { it.username == account.username } ?: return account
         val parsed = AcademicAnalyzer.parseHutechClassCode(realClass)
-        val updated = account.copy(
+        val updated = latest.copy(
             classCode = realClass,
-            faculty = parsed?.facultyName?.ifBlank { account.faculty } ?: account.faculty,
-            major = parsed?.majorName?.ifBlank { account.major } ?: account.major,
-            cohort = parsed?.cohort?.ifBlank { account.cohort } ?: account.cohort,
+            faculty = parsed?.facultyName?.ifBlank { latest.faculty } ?: latest.faculty,
+            major = parsed?.majorName?.ifBlank { latest.major } ?: latest.major,
+            cohort = parsed?.cohort?.ifBlank { latest.cohort } ?: latest.cohort,
         )
-        vault.saveAccount(updated, setActive = true)
+        vault.saveAccount(updated, setActive = vault.getActiveUsername() == account.username)
         return updated
     }
 
@@ -224,19 +271,23 @@ class HutechRepository(
         val cleanCode = AcademicAnalyzer.extractAttendanceCode(code)
             ?: return RepoResult.Error("Mã điểm danh phải gồm đúng 4 chữ số.")
         if (account.isDemo) {
-            return RepoResult.Success("Điểm danh mẫu thành công mã $cleanCode tại ${campus.shortName}! (Chế độ Demo)")
+            return RepoResult.Success("Điểm danh mẫu thành công mã $cleanCode tại ${campus.shortName}!")
         }
-        val resp = apiClient.submitAttendance(currentToken(account), cleanCode, account.deviceUuid, campus) {
-            refreshToken(account)
+        val tok = currentToken(account)
+        val resp = apiClient.submitAttendance(tok, cleanCode, account.deviceUuid, campus) {
+            refreshToken(account, tok)
         }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
         val msg = runCatching {
             val obj = JSONObject(resp.body)
             if (obj.has("statusCode")) {
-                val err = obj.optJSONObject("reasons")?.optString("message").orEmpty()
-                return RepoResult.Error(err.ifBlank { "Điểm danh thất bại." })
+                val sc = obj.optInt("statusCode", 200)
+                if (sc !in 200..299) {
+                    val err = obj.optJSONObject("reasons")?.optString("message").orEmpty()
+                    return RepoResult.Error(err.ifBlank { "Điểm danh thất bại." })
+                }
             }
-            obj.optString("message").ifBlank { "Điểm danh thành công!" }
+            obj.optString("message").takeIf { it.isNotBlank() && it != "null" } ?: "Điểm danh thành công!"
         }.getOrDefault("Điểm danh thành công!")
         return RepoResult.Success(msg)
     }
@@ -364,12 +415,13 @@ class HutechRepository(
             ).trim()
             if (n.isBlank() || n == "null") return null
 
-            val birthYearRaw = item.optString("nam_sinh", item.optString("ngay_sinh", "")).trim()
-            val yyFromBirth = if (birthYearRaw.isNotBlank() && birthYearRaw != "null") {
-                Regex("(\\d{2})$").find(birthYearRaw)?.groupValues?.getOrNull(1)
+            val birthYearRaw = item.optClean("nam_sinh", "ngay_sinh")
+            val yyFromBirth = if (birthYearRaw.isNotBlank()) {
+                Regex("(?:19|20)(\\d{2})").find(birthYearRaw)?.groupValues?.getOrNull(1)
+                    ?: Regex("^(\\d{2})$").find(birthYearRaw)?.groupValues?.getOrNull(1)
             } else null
 
-            val staffCode = item.optString("ma_nhan_vien", item.optString("ma_gv", "")).trim().takeIf { it != "null" }.orEmpty()
+            val staffCode = item.optClean("ma_nhan_vien", "ma_gv")
             val yyFromCode = if (staffCode.length >= 6) {
                 Regex("(\\d{2})$").find(staffCode)?.groupValues?.getOrNull(1)
             } else null
@@ -392,7 +444,10 @@ class HutechRepository(
         }
         for (arrKey in listOf("giang_vien", "danh_sach_gv", "giang_viens", "ds_gv", "ten_gv")) {
             val a = obj.optJSONArray(arrKey)
-            if (a != null) parseJsonArray(a)
+            if (a != null && a.length() > 0) {
+                parseJsonArray(a)
+                if (list.isNotEmpty()) break
+            }
         }
         if (list.isNotEmpty()) return list.distinctBy { "${it.name.lowercase()}_${it.staffCode.uppercase()}" }
 
@@ -474,7 +529,7 @@ class HutechRepository(
                                 CourseGrade(
                                     subjectCode = c.optString("ma_hp", "—"),
                                     subjectName = c.optString("ten_hp", "—"),
-                                    credits = c.optString("stc", "0").toDoubleOrNull()?.toInt() ?: 0,
+                                    credits = c.optString("stc", "0").replace(",", ".").toDoubleOrNull()?.toInt() ?: 0,
                                     kt1 = c.optString("diem_kiem_tra_1", "").takeIf { it != "null" } ?: "",
                                     kt2 = c.optString("diem_kiem_tra_2", "").takeIf { it != "null" } ?: "",
                                     finalExam = c.optString("diem_thi", "").takeIf { it != "null" } ?: "",
@@ -493,8 +548,8 @@ class HutechRepository(
                         semesterName = name,
                         semesterGpa4 = tl?.optString("diem_trung_binh_he_4")?.replace(",", ".")?.toDoubleOrNull(),
                         cumulativeGpa4 = tl?.optString("diem_trung_binh_tich_luy_he_4")?.replace(",", ".")?.toDoubleOrNull(),
-                        earnedCredits = tl?.optString("so_tin_chi_dat")?.toDoubleOrNull()?.toInt() ?: 0,
-                        cumulativeCredits = tl?.optString("so_tin_chi_tich_luy")?.toDoubleOrNull()?.toInt() ?: 0,
+                        earnedCredits = tl?.optString("so_tin_chi_dat")?.replace(",", ".")?.toDoubleOrNull()?.toInt() ?: 0,
+                        cumulativeCredits = tl?.optString("so_tin_chi_tich_luy")?.replace(",", ".")?.toDoubleOrNull()?.toInt() ?: 0,
                         courses = courses,
                     ),
                 )
@@ -514,24 +569,37 @@ class HutechRepository(
         }.sortedByDescending { it.code }
     }.getOrDefault(emptyList())
 
+    private fun JSONObject.optClean(vararg keys: String, fallback: String = ""): String {
+        for (k in keys) {
+            if (!isNull(k)) {
+                val v = optString(k, "").trim()
+                if (v.isNotBlank() && v != "null") return v
+            }
+        }
+        return fallback
+    }
+
     private fun parseCourseSections(raw: String, semesterCode: String): List<CourseSection> = runCatching {
         val arr = JSONArray(raw)
         buildList {
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
                 val info = o.optJSONObject("json_thong_tin") ?: JSONObject()
-                val keyCheck = o.optString("key_check", o.optString("key_lop_hoc_phan", ""))
+                val keyCheck = o.optClean("key_check", "key_lop_hoc_phan")
+                val gvList = extractLecturerEntries(info).ifEmpty { extractLecturerEntries(o) }
+                val gvText = gvList.map { it.name }.distinct().joinToString(", ")
+                    .ifBlank { info.optClean("ten_giang_vien", fallback = "—") }
                 add(
                     CourseSection(
                         keyCheck = keyCheck,
                         semesterCode = semesterCode,
-                        subjectCode = info.optString("ma_mon_hoc", "—"),
-                        subjectName = info.optString("ten_mon_hoc", "Học phần"),
-                        group = info.optString("nhom_to", ""),
-                        credits = info.optString("so_tin_chi", "—"),
-                        lecturer = info.optString("ten_giang_vien", "—"),
-                        room = info.optString("phong_hoc", "—"),
-                        scheduleText = info.optString("thoi_gian_hoc", ""),
+                        subjectCode = info.optClean("ma_mon_hoc", fallback = "—"),
+                        subjectName = info.optClean("ten_mon_hoc", fallback = "Học phần"),
+                        group = info.optClean("nhom_to"),
+                        credits = info.optClean("so_tin_chi", fallback = "—"),
+                        lecturer = gvText,
+                        room = info.optClean("phong_hoc", fallback = "—"),
+                        scheduleText = info.optClean("thoi_gian_hoc"),
                     ),
                 )
             }

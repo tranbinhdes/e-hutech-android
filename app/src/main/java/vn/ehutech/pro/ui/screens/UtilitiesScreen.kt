@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -85,12 +88,13 @@ fun UtilitiesScreen(
         AcademicAnalyzer.estimateDrl(state.gpaAnalysis?.cumulativeGpa4, state.sv5tEvidences.size)
     }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp + navBarBottom),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
@@ -379,13 +383,19 @@ fun UtilitiesScreen(
                         }
                         if (state.isDownloadingUpdate) {
                             Spacer(Modifier.height(10.dp))
-                            androidx.compose.material3.LinearProgressIndicator(
-                                progress = { state.updateDownloadProgress / 100f },
-                                modifier = Modifier.fillMaxWidth().height(6.dp),
-                            )
+                            if (state.updateDownloadProgress < 0) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                                )
+                            } else {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { (state.updateDownloadProgress / 100f).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                                )
+                            }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Đang tải bản cập nhật: ${state.updateDownloadProgress}%",
+                                text = if (state.updateDownloadProgress < 0) "Đang tải bản cập nhật..." else "Đang tải bản cập nhật: ${state.updateDownloadProgress}%",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -393,16 +403,23 @@ fun UtilitiesScreen(
                             Spacer(Modifier.height(8.dp))
                             if (u.hasUpdate) {
                                 Button(
-                                    onClick = onDownloadUpdate,
+                                    onClick = {
+                                        if (!u.downloadUrl.isNullOrBlank()) onDownloadUpdate()
+                                        else onOpenUrl(u.releasePageUrl)
+                                    },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Text("Tải & Cài ngay v${u.latestVersion}", fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (!u.downloadUrl.isNullOrBlank()) "Tải & Cài ngay v${u.latestVersion}" else "Mở bản v${u.latestVersion} trên GitHub",
+                                        fontWeight = FontWeight.Bold,
+                                    )
                                 }
                             } else {
                                 StatusPill("Đang là bản mới nhất", HutechColors.Emerald)
                             }
-                        } else if (!state.updateError.isNullOrBlank()) {
+                        }
+                        if (!state.isDownloadingUpdate && !state.updateError.isNullOrBlank()) {
                             Spacer(Modifier.height(6.dp))
                             Text(state.updateError, color = HutechColors.Crimson, style = MaterialTheme.typography.labelMedium)
                         }

@@ -1,11 +1,13 @@
 package vn.ehutech.pro
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -14,6 +16,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,17 +63,30 @@ import java.io.File
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MainViewModel by viewModels()
+    private var pendingInstallApk: File? = null
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { /* Người dùng có thể thay đổi lại bất cứ lúc nào trong Cài đặt */ }
 
+    private val unknownSourcesLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        val file = pendingInstallApk
+        pendingInstallApk = null
+        if (file != null && file.exists() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && packageManager.canRequestPackageInstalls()) {
+            launchApkInstaller(file)
+        }
+    }
+
     private val qrScanLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        val raw = result.data?.getStringExtra(QrScannerActivity.EXTRA_QR_RESULT).orEmpty()
-        if (raw.isNotBlank()) {
-            viewModel.submitAttendance(raw)
+        if (result.resultCode == Activity.RESULT_OK) {
+            val raw = result.data?.getStringExtra(QrScannerActivity.EXTRA_QR_RESULT).orEmpty()
+            if (raw.isNotBlank()) {
+                viewModel.submitAttendance(raw)
+            }
         }
     }
 
@@ -75,15 +94,26 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val title = uri.lastPathSegment?.substringAfterLast("/")?.substringBeforeLast(".") ?: "Tài liệu ôn tập"
-                if (text.isNotBlank()) {
-                    viewModel.addStudyNote(title, text.take(40_000))
-                    Toast.makeText(this, "Đã nạp tài liệu: $title", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch(Dispatchers.IO) {
+                val parsed = runCatching {
+                    val buf = CharArray(40_000)
+                    val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { r ->
+                        val n = r.read(buf)
+                        if (n > 0) String(buf, 0, n) else ""
+                    }.orEmpty()
+                    val title = uri.lastPathSegment?.substringAfterLast("/")?.substringBeforeLast(".") ?: "Tài liệu ôn tập"
+                    title to text
                 }
-            }.onFailure {
-                Toast.makeText(this, "Không đọc được tệp văn bản.", Toast.LENGTH_SHORT).show()
+                withContext(Dispatchers.Main) {
+                    parsed.onSuccess { (title, text) ->
+                        if (text.isNotBlank()) {
+                            viewModel.addStudyNote(title, text)
+                            Toast.makeText(this@MainActivity, "Đã nạp tài liệu: $title", Toast.LENGTH_SHORT).show()
+                        }
+                    }.onFailure {
+                        Toast.makeText(this@MainActivity, "Không đọc được tệp văn bản.", Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
     }
@@ -91,6 +121,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Dọn tệp APK cập nhật cũ nếu đã cài xong
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { File(cacheDir, "exports/ehutech_update.apk").delete() }
+        }
 
         setContent {
             val state by viewModel.uiState.collectAsState()
@@ -98,6 +132,13 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 runCatching { requestNotificationPermissionIfNeeded() }
+            }
+
+            LaunchedEffect(state.pendingApkFile) {
+                state.pendingApkFile?.let { apkFile ->
+                    viewModel.consumePendingApkFile()
+                    installApkFile(apkFile)
+                }
             }
 
             LaunchedEffect(state.bannerMessage) {
@@ -205,11 +246,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenAddAccount = { viewModel.openAddAccountDialog(true) },
                                     onUpdateReminderSettings = { viewModel.updateReminderSettings(it) },
                                     onCheckGitHubUpdate = { viewModel.checkGitHubUpdate() },
-                                    onDownloadUpdate = {
-                                        viewModel.downloadAndInstallUpdate { apkFile ->
-                                            installApkFile(apkFile)
-                                        }
-                                    },
+                                    onDownloadUpdate = { viewModel.downloadAndInstallUpdate() },
                                 )
                             }
                         }
@@ -285,6 +322,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun installApkFile(apkFile: File) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            pendingInstallApk = apkFile
+            Toast.makeText(this, "Vui lòng cấp quyền cài đặt ứng dụng cho eHutech Pro.", Toast.LENGTH_LONG).show()
+            runCatching {
+                unknownSourcesLauncher.launch(
+                    Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")),
+                )
+            }.onFailure {
+                pendingInstallApk = null
+                Toast.makeText(this, "Không thể mở cài đặt quyền cài đặt APK.", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        launchApkInstaller(apkFile)
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
         runCatching {
             val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", apkFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -307,19 +361,29 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun shareExportFile(filename: String, mimeType: String, content: String) {
-        runCatching {
-            val dir = File(cacheDir, "exports").apply { mkdirs() }
-            val file = File(dir, filename)
-            file.writeText(content, Charsets.UTF_8)
-            val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = mimeType
-                putExtra(Intent.EXTRA_STREAM, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val uriRes = runCatching {
+                val dir = File(cacheDir, "exports").apply { mkdirs() }
+                val file = File(dir, filename)
+                file.writeText(content, Charsets.UTF_8)
+                FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", file)
             }
-            startActivity(Intent.createChooser(intent, "Chia sẻ $filename"))
-        }.onFailure {
-            Toast.makeText(this, "Không thể xuất tệp: ${it.message}", Toast.LENGTH_SHORT).show()
+            withContext(Dispatchers.Main) {
+                uriRes.onSuccess { uri ->
+                    runCatching {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = mimeType
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(Intent.createChooser(intent, "Chia sẻ $filename"))
+                    }.onFailure {
+                        Toast.makeText(this@MainActivity, "Không thể mở trình chia sẻ.", Toast.LENGTH_SHORT).show()
+                    }
+                }.onFailure {
+                    Toast.makeText(this@MainActivity, "Không thể xuất tệp: ${it.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
         }
     }
 }

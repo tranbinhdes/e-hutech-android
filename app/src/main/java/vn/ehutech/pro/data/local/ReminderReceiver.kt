@@ -12,11 +12,13 @@ import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import vn.ehutech.pro.MainActivity
 import vn.ehutech.pro.data.model.ExamItem
 import vn.ehutech.pro.data.model.ReminderSettings
 import vn.ehutech.pro.data.model.ScheduleSession
 import vn.ehutech.pro.data.remote.HutechPortalClient
+import vn.ehutech.pro.data.repository.HutechRepository
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -27,17 +29,55 @@ class ReminderReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED -> {
-                // Tự bật lại lịch quét tin mới sau khi khởi động lại máy
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                // Tự khôi phục toàn bộ lịch nhắc (lớp, bản tin 06:00, lịch thi, tin mới) sau khi khởi động lại hoặc cập nhật app
                 val vault = CryptoVault(context)
-                ReminderScheduler.schedulePortalCheck(context, vault.getReminderSettings())
+                val acc = vault.getActiveAccount()
+                val settings = vault.getReminderSettings()
+                if (acc != null) {
+                    val repo = HutechRepository(vault)
+                    val sessions = repo.loadCachedSchedule(acc)
+                    val exams = repo.loadCachedExams(acc)
+                    ReminderScheduler.scheduleAll(context, settings, sessions, exams)
+                } else {
+                    ReminderScheduler.cancelAll(context)
+                }
+                return
+            }
+            ACTION_DAILY_BRIEF -> {
+                val vault = CryptoVault(context)
+                val acc = vault.getActiveAccount()
+                val settings = vault.getReminderSettings()
+                if (acc != null && settings.dailyBriefEnabled) {
+                    val repo = HutechRepository(vault)
+                    val sessions = repo.loadCachedSchedule(acc)
+                    val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    val daySessions = sessions.filter { it.dateStr == todayStr }.sortedBy { it.startPeriod }
+                    val briefBody = if (daySessions.isEmpty()) {
+                        "Hôm nay ($todayStr) bạn không có lịch học. Chúc một ngày hiệu quả!"
+                    } else {
+                        val lines = daySessions.joinToString("\n") { "• ${it.startTime} ${it.subjectName} (${it.room})" }
+                        "Hôm nay bạn có ${daySessions.size} buổi học:\n$lines"
+                    }
+                    showNotification(
+                        context = context,
+                        notifId = 2000,
+                        channelId = CHANNEL_DAILY,
+                        title = "Bản tin sáng HUTECH ($todayStr)",
+                        body = briefBody,
+                    )
+                    // Tự đặt tiếp bản tin 06:00 cho ngày mai để lặp đều mỗi ngày
+                    ReminderScheduler.scheduleNextDailyBrief(context, settings)
+                }
                 return
             }
             ACTION_CHECK_PORTAL_NEWS -> {
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        checkAndNotifyPortalNews(context)
+                        withTimeoutOrNull(8_500L) {
+                            checkAndNotifyPortalNews(context)
+                        }
                     } finally {
                         pendingResult.finish()
                     }
@@ -127,6 +167,7 @@ class ReminderReceiver : BroadcastReceiver() {
         const val CHANNEL_DAILY = "ehutech_daily_priority"
         const val CHANNEL_OPTIONAL = "ehutech_optional_news"
         const val ACTION_CHECK_PORTAL_NEWS = "vn.ehutech.pro.ACTION_CHECK_PORTAL_NEWS"
+        const val ACTION_DAILY_BRIEF = "vn.ehutech.pro.ACTION_DAILY_BRIEF"
         const val EXTRA_TITLE = "title"
         const val EXTRA_BODY = "body"
         const val EXTRA_NOTIF_ID = "notif_id"
@@ -234,56 +275,42 @@ object ReminderScheduler {
             }
         }
 
-        // 2. Bản tin sáng 06:00 (liệt kê thẳng danh sách môn học thật của ngày đó!)
+        // 2. Bản tin sáng 06:00 (tự lặp hằng ngày qua ACTION_DAILY_BRIEF)
+        cancelAlarm(context, alarmManager, 2000, ReminderReceiver.ACTION_DAILY_BRIEF)
         if (settings.dailyBriefEnabled) {
-            var nextBrief = LocalDateTime.of(
-                LocalDate.now(),
-                LocalTime.of(settings.dailyBriefHour, settings.dailyBriefMinute),
-            )
-            if (!nextBrief.isAfter(now)) nextBrief = nextBrief.plusDays(1)
-            val targetDateStr = nextBrief.toLocalDate().format(dateFmt)
-            val daySessions = sessions.filter { it.dateStr == targetDateStr }.sortedBy { it.startPeriod }
-            val briefBody = if (daySessions.isEmpty()) {
-                "Hôm nay ($targetDateStr) bạn không có lịch học. Chúc một ngày hiệu quả!"
-            } else {
-                val lines = daySessions.joinToString("\n") {
-                    "• ${it.startTime} ${it.subjectName} (${it.room})"
-                }
-                "Hôm nay bạn có ${daySessions.size} buổi học:\n$lines"
-            }
-            scheduleOne(
-                context = context,
-                alarmManager = alarmManager,
-                requestCode = 2000,
-                triggerAtMs = nextBrief.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                title = "Bản tin sáng HUTECH ($targetDateStr)",
-                body = briefBody,
-            )
+            scheduleNextDailyBrief(context, settings)
         }
 
-        // 3. Nhắc lịch thi (trước 3 ngày, 1 ngày và sáng ngày thi 06:15)
+        // 3. Nhắc lịch thi (lọc kỳ thi chưa diễn ra trước khi lấy 10 kỳ thi gần nhất)
         if (settings.examReminderEnabled) {
+            val today = LocalDate.now()
             var examReqCode = 2030
-            exams.take(10).forEach { exam ->
-                val examDate = runCatching { LocalDate.parse(exam.examDate, dateFmt) }.getOrNull() ?: return@forEach
-                val triggers = listOf(
-                    examDate.minusDays(3).atTime(20, 0) to "Còn 3 ngày tới kỳ thi: ${exam.subjectName}",
-                    examDate.minusDays(1).atTime(20, 0) to "Ngày mai thi: ${exam.subjectName} (${exam.examTime} • ${exam.room})",
-                    examDate.atTime(6, 15) to "Hôm nay thi: ${exam.subjectName} lúc ${exam.examTime} tại ${exam.room}",
-                )
-                triggers.forEach { (dt, msg) ->
-                    if (dt.isAfter(now) && examReqCode <= 2059) {
-                        scheduleOne(
-                            context = context,
-                            alarmManager = alarmManager,
-                            requestCode = examReqCode++,
-                            triggerAtMs = dt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                            title = "Nhắc lịch thi HUTECH",
-                            body = msg,
-                        )
+            exams
+                .mapNotNull { exam ->
+                    val d = runCatching { LocalDate.parse(exam.examDate, dateFmt) }.getOrNull()
+                    if (d != null && !d.isBefore(today)) exam to d else null
+                }
+                .sortedBy { it.second }
+                .take(10)
+                .forEach { (exam, examDate) ->
+                    val triggers = listOf(
+                        examDate.minusDays(3).atTime(20, 0) to "Còn 3 ngày tới kỳ thi: ${exam.subjectName}",
+                        examDate.minusDays(1).atTime(20, 0) to "Ngày mai thi: ${exam.subjectName} (${exam.examTime} • ${exam.room})",
+                        examDate.atTime(6, 15) to "Hôm nay thi: ${exam.subjectName} lúc ${exam.examTime} tại ${exam.room}",
+                    )
+                    triggers.forEach { (dt, msg) ->
+                        if (dt.isAfter(now) && examReqCode <= 2059) {
+                            scheduleOne(
+                                context = context,
+                                alarmManager = alarmManager,
+                                requestCode = examReqCode++,
+                                triggerAtMs = dt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                                title = "Nhắc lịch thi HUTECH",
+                                body = msg,
+                            )
+                        }
                     }
                 }
-            }
         }
 
         // 4. Quét tin tức Web HUTECH định kỳ theo các kênh người dùng đang BẬT
@@ -318,16 +345,39 @@ object ReminderScheduler {
         }
     }
 
-    fun sendTestNotification(context: Context, sessions: List<ScheduleSession>) {
-        val todayStr = LocalDate.now().format(dateFmt)
-        val count = sessions.count { it.dateStr == todayStr }
-        ReminderReceiver.showNotification(
-            context = context,
-            notifId = 2999,
-            channelId = ReminderReceiver.CHANNEL_DAILY,
-            title = "e-HUTECH Pro • Thông báo đang hoạt động",
-            body = "Hôm nay ($todayStr) bạn có $count buổi học. Hệ thống nhắc lịch & tin học vụ ưu tiên đã sẵn sàng!",
+    fun scheduleNextDailyBrief(context: Context, settings: ReminderSettings) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val now = LocalDateTime.now()
+        var nextBrief = LocalDateTime.of(
+            LocalDate.now(),
+            LocalTime.of(settings.dailyBriefHour, settings.dailyBriefMinute),
         )
+        if (!nextBrief.isAfter(now)) nextBrief = nextBrief.plusDays(1)
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderReceiver.ACTION_DAILY_BRIEF
+        }
+        val pi = PendingIntent.getBroadcast(
+            context,
+            2000,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        runCatching {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                nextBrief.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                pi,
+            )
+        }
+    }
+
+    fun cancelAll(context: Context) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        for (id in 2000..2060) {
+            cancelAlarm(context, alarmManager, id)
+        }
+        cancelAlarm(context, alarmManager, 2000, ReminderReceiver.ACTION_DAILY_BRIEF)
+        cancelAlarm(context, alarmManager, 2099, ReminderReceiver.ACTION_CHECK_PORTAL_NEWS)
     }
 
     private fun scheduleOne(
@@ -355,14 +405,24 @@ object ReminderScheduler {
         }
     }
 
-    private fun cancelAlarm(context: Context, alarmManager: AlarmManager, requestCode: Int) {
-        val intent = Intent(context, ReminderReceiver::class.java)
+    private fun cancelAlarm(
+        context: Context,
+        alarmManager: AlarmManager,
+        requestCode: Int,
+        action: String? = null,
+    ) {
+        val intent = Intent(context, ReminderReceiver::class.java).apply {
+            if (action != null) this.action = action
+        }
         val pi = PendingIntent.getBroadcast(
             context,
             requestCode,
             intent,
             PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
         )
-        if (pi != null) alarmManager.cancel(pi)
+        if (pi != null) {
+            alarmManager.cancel(pi)
+            pi.cancel()
+        }
     }
 }

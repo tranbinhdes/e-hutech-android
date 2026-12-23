@@ -17,12 +17,15 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -125,6 +128,9 @@ fun SectionHeader(
             text = title,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         if (actionLabel != null && onAction != null) {
             Text(
@@ -317,6 +323,7 @@ fun StudentIdCardDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -430,7 +437,7 @@ private fun SimulatedStudentIdCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1.586f),
+            .heightIn(min = 196.dp),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
         shadowElevation = 4.dp,
@@ -438,7 +445,6 @@ private fun SimulatedStudentIdCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
                 .background(
                     Brush.linearGradient(
                         listOf(Color(0xFFEFF6FF), Color(0xFFFFFFFF), Color(0xFFDBEAFE)),
@@ -447,8 +453,8 @@ private fun SimulatedStudentIdCard(
                 .padding(14.dp),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // Header phôi thẻ HUTECH
                 Row(

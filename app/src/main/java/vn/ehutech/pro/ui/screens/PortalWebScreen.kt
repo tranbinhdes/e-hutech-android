@@ -1,26 +1,38 @@
 package vn.ehutech.pro.ui.screens
 
 import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import android.webkit.CookieManager
 import android.webkit.DownloadListener
+import android.webkit.MimeTypeMap
+import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,22 +40,38 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,9 +79,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -71,16 +102,39 @@ private val PORTAL_TABS = listOf(
     PortalTab("SSO", "https://sso.hutech.edu.vn/", "sso.hutech.edu.vn"),
 )
 
-private const val DESKTOP_CHROME_UA =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+private val ALLOWED_EXTERNAL_SCHEMES = setOf("tel", "mailto", "sms", "geo")
+private val AUTO_LOGIN_HOSTS = setOf(
+    "sso.hutech.edu.vn",
+    "lms.hutech.edu.vn",
+    "daotao.hutech.edu.vn",
+    "sinhvien.hutech.edu.vn",
+    "hocvudientu.hutech.edu.vn",
+    "lib.hutech.edu.vn",
+)
+
+private fun buildDesktopUserAgent(context: Context): String {
+    val defaultUa = runCatching { WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
+    val chromeVer = Regex("Chrome/([0-9.]+)").find(defaultUa)?.groupValues?.getOrNull(1) ?: "131.0.0.0"
+    return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$chromeVer Safari/537.36"
+}
+
+/** Xóa sạch cookie & WebStorage của cổng Web khi chuyển tài khoản hoặc đăng xuất. */
+fun clearPortalSession() {
+    runCatching {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        WebStorage.getInstance().deleteAllData()
+    }
+}
 
 /**
- * Cổng LMS / Thư viện / Workspace / ĐKHP / HUTECH ID SSO tích hợp trong app:
- * - Gửi Desktop User-Agent để mở đủ tính năng bản máy tính.
- * - Hỗ trợ upload file (nộp bài LMS), tải tài liệu (DownloadListener), liên kết tel:/mailto:.
- * - Dọn dẹp WebView khi đóng (chống rò rỉ bộ nhớ).
- * - Không ép overflow-x: hidden hay height: auto lên SVG/iframe (tránh vỡ icon/bảng ĐKHP).
- * - Tự điền an toàn trên HUTECH ID (sso.hutech.edu.vn) và *.hutech.edu.vn (dừng ngay khi có CAPTCHA hiển thị).
+ * Cổng LMS / Thư viện / Workspace / Học phí / ĐKHP / HUTECH ID SSO tích hợp trong app:
+ * - Thanh tiêu đề đầy đủ ngữ cảnh (Tên trang + khóa HTTPS/domain), Back/Forward, menu tiện ích.
+ * - Thanh tiến trình phủ nổi mượt mà (không giật layout 2dp) + tự cuộn tab đang xem.
+ * - Hỗ trợ tải tài liệu có kèm Cookie phiên WebView (DownloadManager) & nộp bài nhiều/đơn file (.pdf/.docx).
+ * - Màn hình báo lỗi mất mạng/máy chủ thân thiện với nút Thử lại & Mở trình duyệt.
+ * - Nền gốc mặc định (tránh vỡ độ tương phản chữ trắng nền trắng), tùy chọn bật Nền tối trong menu.
+ * - Tự điền 2 pha an toàn trên HUTECH ID SSO (chỉ truyền mật khẩu khi thấy form thật, dừng ngay nếu có CAPTCHA hiển thị).
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -94,28 +148,55 @@ fun InAppPortalScreen(
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
+    val desktopUa = remember { buildDesktopUserAgent(context) }
+    val mobileUa = remember { runCatching { WebSettings.getDefaultUserAgent(context) }.getOrDefault(desktopUa) }
+
     var activeUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
+    var pageTitle by remember { mutableStateOf("Cổng HUTECH") }
     var progress by remember { mutableIntStateOf(0) }
+    var canGoBack by remember { mutableStateOf(false) }
+    var canGoForward by remember { mutableStateOf(false) }
+    var useDesktopMode by remember { mutableStateOf(true) }
+    var forceDarkCss by remember { mutableStateOf(false) }
+    var showMenu by remember { mutableStateOf(false) }
+    var loadError by remember { mutableStateOf<String?>(null) }
+
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    val autoLoginDoneHosts = remember { mutableSetOf<String>() }
+    val autoLoginSubmittedAt = remember { mutableMapOf<String, Long>() }
+    val extractedUrls = remember { mutableSetOf<String>() }
     var fileUploadCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
-    val fileChooserLauncher = rememberLauncherForActivityResult(
+    val singleFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        fileUploadCallback?.onReceiveValue(if (uri != null) arrayOf(uri) else null)
+        fileUploadCallback = null
+    }
+    val multiFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
         fileUploadCallback?.onReceiveValue(if (uris.isNotEmpty()) uris.toTypedArray() else null)
         fileUploadCallback = null
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            fileUploadCallback?.onReceiveValue(null)
-            fileUploadCallback = null
-            runCatching {
-                webViewRef?.stopLoading()
-                webViewRef?.destroy()
-            }
-            webViewRef = null
+    val activeUri = remember(activeUrl) { runCatching { Uri.parse(activeUrl) }.getOrNull() }
+    val activeHost = activeUri?.host?.lowercase().orEmpty()
+    val isHttps = activeUri?.scheme.equals("https", ignoreCase = true)
+    val tabListState = rememberLazyListState()
+
+    LaunchedEffect(activeHost) {
+        val idx = PORTAL_TABS.indexOfFirst { it.matchHost == activeHost }
+        if (idx >= 0) tabListState.animateScrollToItem(idx)
+    }
+
+    // Chỉ áp lại CSS khi người dùng đổi tùy chọn Nền tối/Nền gốc (không chạy mỗi nhịp progress!)
+    LaunchedEffect(forceDarkCss, webViewRef) {
+        webViewRef?.let { wv ->
+            wv.setBackgroundColor(
+                if (forceDarkCss || darkTheme) android.graphics.Color.parseColor("#0B0F17")
+                else android.graphics.Color.parseColor("#F4F7FC"),
+            )
+            wv.evaluateJavascript(buildUnifiedThemeJs(forceDarkCss), null)
         }
     }
 
@@ -135,186 +216,349 @@ fun InAppPortalScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        // Thanh điều hướng đồng nhất eHutech Pro
+        // 1. Thanh App Bar siêu gọn 1 hàng (cảm giác app native, không giống trình duyệt)
+        val currentPortalLabel = remember(activeHost) {
+            PORTAL_TABS.firstOrNull { it.matchHost == activeHost }?.label ?: "HUTECH"
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 6.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = {
+            IconButton(
+                onClick = {
                     val wv = webViewRef
                     if (wv != null && wv.canGoBack()) wv.goBack() else onClose()
-                }) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại")
-                }
-                IconButton(onClick = {
-                    autoLoginDoneHosts.clear()
-                    webViewRef?.reload()
-                }) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Tải lại")
-                }
+                },
+                modifier = Modifier.size(38.dp),
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = "Quay lại",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.size(21.dp),
+                )
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            // Dải chuyển cổng nằm gọn ngay trong thanh trên cùng (như tab app native)
+            LazyRow(
+                state = tabListState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onOpenStudentQr),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                items(PORTAL_TABS) { tab ->
+                    val selected = activeHost == tab.matchHost
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .clickable {
+                                loadError = null
+                                activeUrl = tab.url
+                                webViewRef?.loadUrl(tab.url)
+                            },
                     ) {
-                        Icon(Icons.Rounded.Badge, contentDescription = null, tint = HutechColors.GoldDark, modifier = Modifier.size(16.dp))
-                        Text("QR", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text(
+                            text = tab.label,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                        )
                     }
                 }
-                IconButton(onClick = onClose) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Đóng")
-                }
             }
-        }
 
-        // Thanh chuyển nhanh các cổng HUTECH
-        val activeHost = remember(activeUrl) {
-            runCatching { Uri.parse(activeUrl).host?.lowercase() }.getOrNull().orEmpty()
-        }
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(PORTAL_TABS) { tab ->
-                val selected = activeHost == tab.matchHost
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            activeUrl = tab.url
-                            webViewRef?.loadUrl(tab.url)
-                        },
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier
+                    .padding(start = 4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onOpenStudentQr),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Text(
-                        text = tab.label,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    Icon(Icons.Rounded.Badge, contentDescription = null, tint = HutechColors.GoldDark, modifier = Modifier.size(14.dp))
+                    Text("QR", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+            }
+
+            Box {
+                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "Tùy chọn $currentPortalLabel", modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Tải lại trang") },
+                        leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
+                        onClick = {
+                            showMenu = false
+                            loadError = null
+                            autoLoginSubmittedAt.clear()
+                            webViewRef?.reload()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Trang tiếp theo") },
+                        enabled = canGoForward,
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null) },
+                        onClick = {
+                            showMenu = false
+                            webViewRef?.goForward()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (useDesktopMode) "Chuyển bản điện thoại" else "Chuyển bản máy tính") },
+                        leadingIcon = {
+                            Icon(
+                                if (useDesktopMode) Icons.Rounded.PhoneAndroid else Icons.Rounded.Computer,
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            showMenu = false
+                            useDesktopMode = !useDesktopMode
+                            webViewRef?.let { wv ->
+                                wv.settings.userAgentString = if (useDesktopMode) desktopUa else mobileUa
+                                wv.reload()
+                            }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (forceDarkCss) "Dùng màu gốc trang web" else "Bật nền tối trang web") },
+                        leadingIcon = { Icon(Icons.Rounded.DarkMode, contentDescription = null) },
+                        onClick = {
+                            showMenu = false
+                            forceDarkCss = !forceDarkCss
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Mở bằng trình duyệt ngoài") },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null) },
+                        onClick = {
+                            showMenu = false
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(activeUrl))) }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Xóa phiên đăng nhập web") },
+                        leadingIcon = { Icon(Icons.Rounded.DeleteSweep, contentDescription = null) },
+                        onClick = {
+                            showMenu = false
+                            clearPortalSession()
+                            autoLoginSubmittedAt.clear()
+                            webViewRef?.reload()
+                            Toast.makeText(context, "Đã làm mới phiên web", Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Thoát về Trang chủ") },
+                        leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+                        onClick = {
+                            showMenu = false
+                            onClose()
+                        },
                     )
                 }
             }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
 
-        if (progress in 1..99) {
-            LinearProgressIndicator(
-                progress = { progress / 100f },
-                modifier = Modifier.fillMaxWidth().height(2.dp),
-            )
-        }
+        // 3. Khung WebView + thanh tiến trình phủ nổi (0 giật layout) + màn hình lỗi thân thiện
+        val animatedProgress by animateFloatAsState(
+            targetValue = (progress / 100f).coerceIn(0f, 1f),
+            label = "webProgress",
+        )
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                onRelease = { wv ->
+                    fileUploadCallback?.onReceiveValue(null)
+                    fileUploadCallback = null
+                    runCatching {
+                        wv.stopLoading()
+                        wv.loadUrl("about:blank")
+                        wv.setDownloadListener(null)
+                        wv.webChromeClient = null
+                        wv.webViewClient = WebViewClient()
+                        wv.removeAllViews()
+                        wv.destroy()
+                    }
+                    if (webViewRef === wv) webViewRef = null
+                },
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        setBackgroundColor(
+                            if (forceDarkCss || darkTheme) android.graphics.Color.parseColor("#0B0F17")
+                            else android.graphics.Color.parseColor("#F4F7FC"),
+                        )
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.userAgentString = if (useDesktopMode) desktopUa else mobileUa
+                        settings.loadWithOverviewMode = true
+                        settings.useWideViewPort = true
+                        settings.builtInZoomControls = true
+                        settings.displayZoomControls = false
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
 
-        AndroidView(
-            modifier = Modifier.fillMaxSize(),
-            update = { wv ->
-                wv.evaluateJavascript(buildUnifiedThemeJs(darkTheme), null)
-            },
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    setBackgroundColor(
-                        if (darkTheme) android.graphics.Color.parseColor("#0B0F17")
-                        else android.graphics.Color.parseColor("#F4F7FC"),
-                    )
-                    CookieManager.getInstance().setAcceptCookie(true)
-                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.databaseEnabled = true
-                    settings.userAgentString = DESKTOP_CHROME_UA
-                    settings.loadWithOverviewMode = true
-                    settings.useWideViewPort = true
-                    settings.builtInZoomControls = true
-                    settings.displayZoomControls = false
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = true
-                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        // Tải tệp có đính kèm Cookie & User-Agent của phiên WebView (tránh lỗi 401 khi tải tài liệu LMS)
+                        setDownloadListener(
+                            DownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+                                val parsed = runCatching { Uri.parse(url) }.getOrNull()
+                                val scheme = parsed?.scheme?.lowercase().orEmpty()
+                                if (scheme == "http" || scheme == "https") {
+                                    runCatching {
+                                        val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                                        val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                                        val cookie = CookieManager.getInstance().getCookie(url)
+                                        val req = DownloadManager.Request(parsed).apply {
+                                            setMimeType(mimetype)
+                                            if (!cookie.isNullOrBlank()) addRequestHeader("Cookie", cookie)
+                                            if (!userAgent.isNullOrBlank()) addRequestHeader("User-Agent", userAgent)
+                                            setTitle(fileName)
+                                            setDescription("Đang tải từ eHutech Pro")
+                                            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                            setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                                        }
+                                        dm.enqueue(req)
+                                        Toast.makeText(ctx, "Đang tải: $fileName", Toast.LENGTH_SHORT).show()
+                                    }.onFailure {
+                                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, parsed)) }
+                                    }
+                                } else {
+                                    Toast.makeText(ctx, "Hãy mở bằng trình duyệt ngoài để tải tệp này.", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                        )
 
-                    setDownloadListener(DownloadListener { url, _, _, _, _ ->
-                        runCatching {
-                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        }.onFailure {
-                            Toast.makeText(context, "Không thể tải tệp này.", Toast.LENGTH_SHORT).show()
-                        }
-                    })
+                        // Tự điền 2 pha: kiểm tra có ô mật khẩu hiển thị trước khi truyền credential vào JS
+                        fun triggerSafeAutoLogin(view: WebView?, url: String?) {
+                            val host = runCatching { Uri.parse(url ?: "").host?.lowercase() }.getOrNull().orEmpty()
+                            if (username.isBlank() || password.isBlank() || host !in AUTO_LOGIN_HOSTS) return
+                            val lastAt = autoLoginSubmittedAt[host] ?: 0L
+                            if (System.currentTimeMillis() - lastAt < 15_000L) return
 
-                    fun triggerAutoLogin(view: WebView?, url: String?) {
-                        val host = runCatching { Uri.parse(url ?: "").host?.lowercase() }.getOrNull().orEmpty()
-                        if (
-                            username.isNotBlank() &&
-                            password.isNotBlank() &&
-                            (host == "sso.hutech.edu.vn" || host == "hutech.edu.vn" || host.endsWith(".hutech.edu.vn")) &&
-                            host !in autoLoginDoneHosts
-                        ) {
-                            view?.evaluateJavascript(
-                                buildSafeAutoLoginJs(username, password, isSso = host == "sso.hutech.edu.vn"),
-                            ) { res ->
-                                if (res == "\"SUBMITTED\"") {
-                                    autoLoginDoneHosts.add(host)
+                            val isSso = host == "sso.hutech.edu.vn"
+                            view?.evaluateJavascript(buildLoginFormProbeJs()) { probe ->
+                                if (probe == "\"READY\"") {
+                                    view.evaluateJavascript(buildSafeAutoLoginJs(username, password, isSso)) { res ->
+                                        if (res == "\"SUBMITTED\"") {
+                                            autoLoginSubmittedAt[host] = System.currentTimeMillis()
+                                        }
+                                    }
+                                } else if (isSso) {
+                                    // Angular SPA trên sso.hutech.edu.vn có thể render trễ sau khi tải bundle
+                                    view.postDelayed(
+                                        {
+                                            if (System.currentTimeMillis() - (autoLoginSubmittedAt[host] ?: 0L) < 15_000L) return@postDelayed
+                                            view.evaluateJavascript(buildLoginFormProbeJs()) { probe2 ->
+                                                if (probe2 == "\"READY\"") {
+                                                    view.evaluateJavascript(buildSafeAutoLoginJs(username, password, true)) { res2 ->
+                                                        if (res2 == "\"SUBMITTED\"") {
+                                                            autoLoginSubmittedAt[host] = System.currentTimeMillis()
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        1500L,
+                                    )
                                 }
                             }
                         }
-                    }
 
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                            val uri = request?.url ?: return false
-                            val scheme = uri.scheme?.lowercase().orEmpty()
-                            if (scheme == "http" || scheme == "https") {
-                                return false
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                                val uri = request?.url ?: return false
+                                val scheme = uri.scheme?.lowercase().orEmpty()
+                                if (scheme == "http" || scheme == "https") {
+                                    loadError = null
+                                    return false
+                                }
+                                if (scheme in ALLOWED_EXTERNAL_SCHEMES) {
+                                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                                }
+                                return true
                             }
-                            // Xử lý tel:, mailto:, intent:... bằng ứng dụng hệ thống thay vì lỗi ERR_UNKNOWN_URL_SCHEME
-                            return runCatching {
-                                ctx.startActivity(Intent(Intent.ACTION_VIEW, uri))
-                                true
-                            }.getOrDefault(true)
-                        }
 
-                        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
-                            super.doUpdateVisitedHistory(view, url, isReload)
-                            if (!url.isNullOrBlank()) activeUrl = url
-                            triggerAutoLogin(view, url)
-                        }
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                super.onPageStarted(view, url, favicon)
+                                loadError = null
+                                if (!url.isNullOrBlank()) activeUrl = url
+                                canGoBack = view?.canGoBack() == true
+                                canGoForward = view?.canGoForward() == true
+                            }
 
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            if (!url.isNullOrBlank()) activeUrl = url
-                            CookieManager.getInstance().flush()
-                            view?.evaluateJavascript(buildUnifiedThemeJs(darkTheme), null)
-                            triggerAutoLogin(view, url)
+                            override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                                super.doUpdateVisitedHistory(view, url, isReload)
+                                if (!url.isNullOrBlank()) activeUrl = url
+                                canGoBack = view?.canGoBack() == true
+                                canGoForward = view?.canGoForward() == true
+                                triggerSafeAutoLogin(view, url)
+                            }
 
-                            val uri = runCatching { Uri.parse(url ?: "") }.getOrNull()
-                            val host = uri?.host?.lowercase().orEmpty()
-                            val path = uri?.path?.lowercase().orEmpty()
-                            val looksLikeStudyContent = Regex("(course|book|doc|chapter|lesson|module|resource|page|lecture|tailieu|bai-giang)").containsMatchIn(path)
-                            if ((host == "lms.hutech.edu.vn" || host == "lib.hutech.edu.vn") && looksLikeStudyContent) {
-                                view?.evaluateJavascript(buildAutoExtractTheoryJs()) { raw ->
-                                    if (!raw.isNullOrBlank() && raw != "null") {
-                                        runCatching {
-                                            val jsonStr = JSONObject("{\"v\":$raw}").optString("v")
-                                            if (jsonStr.isNotBlank()) {
-                                                val obj = JSONObject(jsonStr)
-                                                val title = obj.optString("title").trim()
-                                                val text = obj.optString("text").trim()
-                                                if (title.isNotBlank() && text.length >= 220) {
-                                                    onAutoSaveTheory(title, text.take(15_000))
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?,
+                            ) {
+                                super.onReceivedError(view, request, error)
+                                if (request?.isForMainFrame == true) {
+                                    loadError = "Không thể kết nối tới cổng HUTECH (${error?.description ?: "Lỗi mạng"})."
+                                }
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                errorResponse: WebResourceResponse?,
+                            ) {
+                                super.onReceivedHttpError(view, request, errorResponse)
+                                val code = errorResponse?.statusCode ?: 0
+                                if (request?.isForMainFrame == true && code >= 500) {
+                                    loadError = "Máy chủ HUTECH đang quá tải hoặc bảo trì (HTTP $code)."
+                                }
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                if (!url.isNullOrBlank()) activeUrl = url
+                                canGoBack = view?.canGoBack() == true
+                                canGoForward = view?.canGoForward() == true
+                                view?.title?.takeIf { it.isNotBlank() }?.let { pageTitle = it }
+                                CookieManager.getInstance().flush()
+                                view?.evaluateJavascript(buildUnifiedThemeJs(forceDarkCss), null)
+                                triggerSafeAutoLogin(view, url)
+
+                                val uri = runCatching { Uri.parse(url ?: "") }.getOrNull()
+                                val host = uri?.host?.lowercase().orEmpty()
+                                val path = uri?.path?.lowercase().orEmpty()
+                                val cleanUrl = url.orEmpty()
+                                val looksLikeStudyContent = Regex("(course|book|doc|chapter|lesson|module|resource|page|lecture|tailieu|bai-giang)").containsMatchIn(path)
+                                if ((host == "lms.hutech.edu.vn" || host == "lib.hutech.edu.vn") && looksLikeStudyContent && cleanUrl !in extractedUrls) {
+                                    view?.evaluateJavascript(buildAutoExtractTheoryJs()) { raw ->
+                                        if (!raw.isNullOrBlank() && raw != "null") {
+                                            runCatching {
+                                                val jsonStr = JSONObject("{\"v\":$raw}").optString("v")
+                                                if (jsonStr.isNotBlank()) {
+                                                    val obj = JSONObject(jsonStr)
+                                                    val title = obj.optString("title").trim()
+                                                    val text = obj.optString("text").trim()
+                                                    if (title.isNotBlank() && text.length >= 220) {
+                                                        extractedUrls.add(cleanUrl)
+                                                        onAutoSaveTheory(title, text.take(15_000))
+                                                    }
                                                 }
                                             }
                                         }
@@ -322,63 +566,149 @@ fun InAppPortalScreen(
                                 }
                             }
                         }
-                    }
 
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                            progress = newProgress
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                progress = newProgress
+                            }
+
+                            override fun onReceivedTitle(view: WebView?, title: String?) {
+                                if (!title.isNullOrBlank()) pageTitle = title
+                            }
+
+                            override fun onShowFileChooser(
+                                webView: WebView?,
+                                filePathCallback: ValueCallback<Array<Uri>>?,
+                                fileChooserParams: FileChooserParams?,
+                            ): Boolean {
+                                fileUploadCallback?.onReceiveValue(null)
+                                fileUploadCallback = filePathCallback
+                                return runCatching {
+                                    val mimeTypes = resolveAcceptMimeTypes(fileChooserParams?.acceptTypes)
+                                    val isMulti = fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE
+                                    if (isMulti) {
+                                        multiFileLauncher.launch(mimeTypes)
+                                    } else {
+                                        singleFileLauncher.launch(mimeTypes)
+                                    }
+                                    true
+                                }.getOrElse {
+                                    fileUploadCallback?.onReceiveValue(null)
+                                    fileUploadCallback = null
+                                    false
+                                }
+                            }
                         }
 
-                        override fun onShowFileChooser(
-                            webView: WebView?,
-                            filePathCallback: ValueCallback<Array<Uri>>?,
-                            fileChooserParams: FileChooserParams?,
-                        ): Boolean {
-                            fileUploadCallback?.onReceiveValue(null)
-                            fileUploadCallback = filePathCallback
-                            return runCatching {
-                                val accept = fileChooserParams?.acceptTypes?.filter { it.isNotBlank() }?.toTypedArray()
-                                fileChooserLauncher.launch(if (!accept.isNullOrEmpty()) accept else arrayOf("*/*"))
-                                true
-                            }.getOrElse {
-                                fileUploadCallback?.onReceiveValue(null)
-                                fileUploadCallback = null
-                                false
+                        webViewRef = this
+                        loadUrl(initialUrl)
+                    }
+                },
+            )
+
+            // Thanh tiến trình phủ nổi mượt mà trên cạnh trên WebView (0 giật layout)
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .align(Alignment.TopCenter)
+                    .alpha(if (progress in 1..99) 1f else 0f),
+            )
+
+            // Màn hình lỗi kết nối/máy chủ thân thiện thay cho trang lỗi thô của Chromium
+            val errMsg = loadError
+            if (errMsg != null) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.CloudOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(52.dp),
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "Không tải được trang web",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = errMsg,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(20.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = {
+                                    loadError = null
+                                    webViewRef?.reload()
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Thử lại", fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(activeUrl))) }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Mở trình duyệt")
                             }
                         }
                     }
-
-                    webViewRef = this
-                    loadUrl(initialUrl)
                 }
-            },
-        )
+            }
+        }
     }
 }
 
-private fun buildUnifiedThemeJs(darkTheme: Boolean): String {
-    val bg = if (darkTheme) "#0B0F17" else "#F4F7FC"
-    val surface = if (darkTheme) "#131A27" else "#FFFFFF"
-    val border = if (darkTheme) "#243047" else "#DDE5F2"
-    val text = if (darkTheme) "#F1F5F9" else "#0F172A"
-    val darkExtra = if (darkTheme) {
+private fun resolveAcceptMimeTypes(acceptTypes: Array<String>?): Array<String> {
+    if (acceptTypes.isNullOrEmpty()) return arrayOf("*/*")
+    val resolved = mutableListOf<String>()
+    for (raw in acceptTypes) {
+        val parts = raw.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        for (p in parts) {
+            if (p.contains("/")) {
+                resolved.add(p)
+            } else if (p.startsWith(".")) {
+                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(p.removePrefix(".").lowercase())
+                if (!mime.isNullOrBlank()) resolved.add(mime) else return arrayOf("*/*")
+            } else {
+                return arrayOf("*/*")
+            }
+        }
+    }
+    return if (resolved.isEmpty()) arrayOf("*/*") else resolved.distinct().toTypedArray()
+}
+
+private fun buildUnifiedThemeJs(forceDarkCss: Boolean): String {
+    val darkExtra = if (forceDarkCss) {
         """
-        body, main, #page, .card, .panel, .modal-content {
-            background-color: $bg !important;
-            color: $text !important;
-        }
-        .card, .panel, .list-group-item, input, select, textarea {
-            background-color: $surface !important;
-            color: $text !important;
-            border-color: $border !important;
-        }
+        html { filter: invert(0.92) hue-rotate(180deg) !important; background-color: #0B0F17 !important; }
+        img, video, picture, canvas, svg { filter: invert(1) hue-rotate(180deg) !important; }
         """.trimIndent()
     } else {
         ""
     }
 
-    // Không ép overflow-x: hidden hay height: auto lên SVG/iframe/table để không vỡ icon và bảng ĐKHP
     val css = """
+        * { -webkit-tap-highlight-color: transparent; }
+        html, body { -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
+        ::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
         img, video { max-width: 100%; height: auto; }
         .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
         $darkExtra
@@ -398,10 +728,26 @@ private fun buildUnifiedThemeJs(darkTheme: Boolean): String {
     """.trimIndent()
 }
 
+/** Pha 1 (không chứa mật khẩu): kiểm tra xem trang có ô nhập mật khẩu đang hiển thị thật không. */
+private fun buildLoginFormProbeJs(): String = """
+    (function() {
+        if (window.__ehutechAutoLoginDone) return 'DONE';
+        var inputs = document.querySelectorAll('input[type="password"]:not([disabled])');
+        for (var i = 0; i < inputs.length; i++) {
+            var st = window.getComputedStyle(inputs[i]);
+            var r = inputs[i].getBoundingClientRect();
+            if (st.display !== 'none' && st.visibility !== 'hidden' && r.width > 10 && r.height > 10) {
+                return 'READY';
+            }
+        }
+        return 'NO_FORM';
+    })();
+""".trimIndent()
+
 /**
- * Tự điền MSSV & mật khẩu tương thích HUTECH ID (Angular SPA tại sso.hutech.edu.vn) và *.hutech.edu.vn.
- * - Chỉ bỏ qua khi thấy widget CAPTCHA hiển thị thật (tránh nhầm thư viện reCAPTCHA nền chưa kích hoạt).
- * - Không bao giờ giải hoặc vượt CAPTCHA.
+ * Pha 2: Tự điền MSSV & mật khẩu tương thích HUTECH ID (Angular SPA tại sso.hutech.edu.vn) và *.hutech.edu.vn.
+ * - Kiểm tra `isVisible()` cho cả ô username lẫn nút submit (tránh bấm nhầm nút ẩn).
+ * - Dừng ngay nếu thấy widget CAPTCHA hiển thị thật (không bao giờ giải/vượt CAPTCHA).
  */
 private fun buildSafeAutoLoginJs(username: String, password: String, isSso: Boolean): String {
     val uJson = JSONObject.quote(username)
@@ -411,7 +757,6 @@ private fun buildSafeAutoLoginJs(username: String, password: String, isSso: Bool
             if (window.__ehutechAutoLoginDone) return 'SUBMITTED';
             var u = $uJson;
             var p = $pJson;
-            var isSso = ${if (isSso) "true" else "false"};
 
             function isVisible(el) {
                 if (!el) return false;
@@ -429,11 +774,20 @@ private fun buildSafeAutoLoginJs(username: String, password: String, isSso: Bool
                 return false;
             }
 
+            function findFirstVisible(scope, selector) {
+                var els = scope.querySelectorAll(selector);
+                for (var i = 0; i < els.length; i++) {
+                    if (isVisible(els[i])) return els[i];
+                }
+                return null;
+            }
+
             function findUserInput(scope) {
-                var preferred = scope.querySelector(
+                var preferred = findFirstVisible(
+                    scope,
                     'input[name*="user" i], input[name*="mssv" i], input[name*="email" i], input[name*="account" i], input[formcontrolname*="user" i], input[formcontrolname*="email" i], input[formcontrolname*="account" i], input[id*="user" i], input[id*="username" i], input[type="email"], input[autocomplete="username"]'
                 );
-                if (preferred && isVisible(preferred)) return preferred;
+                if (preferred) return preferred;
                 var candidates = scope.querySelectorAll('input[type="text"], input:not([type])');
                 for (var i = 0; i < candidates.length; i++) {
                     var el = candidates[i];
@@ -446,10 +800,14 @@ private fun buildSafeAutoLoginJs(username: String, password: String, isSso: Bool
             }
 
             function findSubmitButton(scope) {
-                var direct = scope.querySelector('button[type="submit"], input[type="submit"], button[class*="login" i], button[class*="submit" i], button[id*="login" i]');
+                var direct = findFirstVisible(
+                    scope,
+                    'button[type="submit"], input[type="submit"], button[class*="login" i], button[class*="submit" i], button[id*="login" i]'
+                );
                 if (direct) return direct;
                 var btns = scope.querySelectorAll('button, input[type="button"], a[role="button"]');
                 for (var i = 0; i < btns.length; i++) {
+                    if (!isVisible(btns[i])) continue;
                     var t = (btns[i].innerText || btns[i].value || '').trim().toLowerCase();
                     if (t === 'đăng nhập' || t === 'login' || t === 'sign in' || t.indexOf('đăng nhập') !== -1) {
                         return btns[i];
@@ -472,59 +830,39 @@ private fun buildSafeAutoLoginJs(username: String, password: String, isSso: Bool
                 el.dispatchEvent(new Event('blur', { bubbles: true }));
             }
 
-            function tryFillAndSubmit() {
-                if (window.__ehutechAutoLoginDone) return 'SUBMITTED';
-                var passInput = document.querySelector('input[type="password"]:not([disabled])');
-                if (!passInput || !isVisible(passInput)) return 'NO_FORM';
+            var passInput = findFirstVisible(document, 'input[type="password"]:not([disabled])');
+            if (!passInput) return 'NO_FORM';
 
-                var form = passInput.closest('form') || document;
-                var userInput = findUserInput(form) || findUserInput(document);
-                if (!userInput) return 'NO_USER';
+            var form = passInput.closest('form') || document;
+            var userInput = findUserInput(form) || findUserInput(document);
+            if (!userInput) return 'NO_USER';
 
-                fill(userInput, u);
-                fill(passInput, p);
+            fill(userInput, u);
+            fill(passInput, p);
 
-                if (hasVisibleCaptcha()) {
-                    window.__ehutechAutoLoginDone = true;
-                    return 'HAS_CAPTCHA';
-                }
-
-                var btn = findSubmitButton(form) || findSubmitButton(document);
-                if (btn) {
-                    window.__ehutechAutoLoginDone = true;
-                    setTimeout(function() {
-                        if (hasVisibleCaptcha()) return;
-                        if (!btn.disabled && !btn.hasAttribute('disabled')) {
-                            btn.click();
-                        } else {
-                            setTimeout(function() {
-                                if (!hasVisibleCaptcha() && !btn.disabled && !btn.hasAttribute('disabled')) {
-                                    btn.click();
-                                }
-                            }, 500);
-                        }
-                    }, 350);
-                    return 'SUBMITTED';
-                }
-                return 'FILLED';
+            if (hasVisibleCaptcha()) {
+                window.__ehutechAutoLoginDone = true;
+                return 'HAS_CAPTCHA';
             }
 
-            var first = tryFillAndSubmit();
-            if (first === 'SUBMITTED' || first === 'HAS_CAPTCHA') return first;
-
-            if (!window.__ehutechAutoLoginTimer) {
-                var tries = 0;
-                var maxTries = isSso ? 30 : 12;
-                window.__ehutechAutoLoginTimer = setInterval(function() {
-                    tries++;
-                    var r = tryFillAndSubmit();
-                    if (r === 'SUBMITTED' || r === 'HAS_CAPTCHA' || tries >= maxTries) {
-                        clearInterval(window.__ehutechAutoLoginTimer);
-                        window.__ehutechAutoLoginTimer = null;
+            var btn = findSubmitButton(form) || findSubmitButton(document);
+            if (btn) {
+                window.__ehutechAutoLoginDone = true;
+                setTimeout(function() {
+                    if (hasVisibleCaptcha()) return;
+                    if (!btn.disabled && !btn.hasAttribute('disabled')) {
+                        btn.click();
+                    } else {
+                        setTimeout(function() {
+                            if (!hasVisibleCaptcha() && !btn.disabled && !btn.hasAttribute('disabled')) {
+                                btn.click();
+                            }
+                        }, 500);
                     }
-                }, 400);
+                }, ${if (isSso) 400 else 300});
+                return 'SUBMITTED';
             }
-            return 'WATCHING';
+            return 'FILLED';
         })();
     """.trimIndent()
 }

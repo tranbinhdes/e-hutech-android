@@ -3,6 +3,7 @@ package vn.ehutech.pro.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,6 +85,7 @@ data class AppUiState(
     val updateDownloadProgress: Int = 0,
     val updateInfo: vn.ehutech.pro.data.remote.AppUpdateInfo? = null,
     val updateError: String? = null,
+    val pendingApkFile: java.io.File? = null,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -91,16 +93,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val vault = CryptoVault(application)
     private val repo = HutechRepository(vault)
 
+    private var refreshJob: Job? = null
+    private var sectionsJob: Job? = null
+    private var sectionDetailJob: Job? = null
+    private var noticesJob: Job? = null
+
     private val _uiState = MutableStateFlow(
-        AppUiState(
-            darkTheme = vault.isDarkTheme(),
-            activeAccount = vault.getActiveAccount(),
-            accounts = vault.getAccounts(),
-            preferredCampus = vault.getPreferredCampus(),
-            reminderSettings = vault.getReminderSettings(),
-            sv5tEvidences = vault.getSv5tEvidences(),
-            studyNotes = vault.getStudyNotes(),
-        ),
+        run {
+            val savedAccounts = vault.getAccounts()
+            val activeUser = vault.getActiveUsername()
+            val activeAcc = savedAccounts.firstOrNull { it.username == activeUser } ?: savedAccounts.firstOrNull()
+            AppUiState(
+                darkTheme = vault.isDarkTheme(),
+                activeAccount = activeAcc,
+                accounts = savedAccounts,
+                preferredCampus = vault.getPreferredCampus(),
+                reminderSettings = vault.getReminderSettings(),
+                sv5tEvidences = vault.getSv5tEvidences(),
+                studyNotes = vault.getStudyNotes(),
+            )
+        },
     )
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
@@ -159,10 +171,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun login(username: String, password: String) {
+        if (_uiState.value.isLoggingIn) return
+        val prevUser = _uiState.value.activeAccount?.username
         viewModelScope.launch {
             _uiState.update { it.copy(isLoggingIn = true, loginError = null) }
-            when (val res = repo.login(username, password)) {
+            when (val res = repo.login(username.trim(), password)) {
                 is RepoResult.Success -> {
+                    if (prevUser != null && prevUser != res.data.username) {
+                        vn.ehutech.pro.ui.screens.clearPortalSession()
+                    }
+                    cancelDataJobs()
                     _uiState.update {
                         it.copy(
                             isLoggingIn = false,
@@ -190,22 +208,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun loginDemo() {
-        val demo = repo.loginDemo()
-        _uiState.update {
-            it.copy(
-                activeAccount = demo,
-                accounts = vault.getAccounts(),
-                loginError = null,
-                showAddAccountDialog = false,
-                selectedTab = MainTab.HOME,
-                bannerMessage = null,
-            )
-        }
-        refreshAllData(force = true)
+    private fun cancelDataJobs() {
+        refreshJob?.cancel()
+        sectionsJob?.cancel()
+        sectionDetailJob?.cancel()
     }
 
     fun switchAccount(username: String) {
+        if (_uiState.value.activeAccount?.username == username) return
+        cancelDataJobs()
+        vn.ehutech.pro.ui.screens.clearPortalSession()
         vault.setActiveUsername(username)
         val active = vault.getActiveAccount()
         _uiState.update {
@@ -227,6 +239,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun logoutAccount(username: String) {
+        cancelDataJobs()
+        vn.ehutech.pro.ui.screens.clearPortalSession()
         vault.removeAccount(username)
         val active = vault.getActiveAccount()
         _uiState.update {
@@ -243,12 +257,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedSection = null,
             )
         }
-        if (active != null) refreshAllData(force = false)
+        if (active != null) {
+            refreshAllData(force = false)
+        } else {
+            ReminderScheduler.cancelAll(getApplication())
+        }
     }
 
     fun refreshAllData(force: Boolean = true) {
         val account = _uiState.value.activeAccount ?: return
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             _uiState.update { it.copy(isRefreshing = true) }
             val tkbDef = async { repo.fetchSchedule(account, force) }
             val examDef = async { repo.fetchExams(account, force) }
@@ -259,6 +278,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val examRes = examDef.await()
             val gradeRes = gradeDef.await()
             val semRes = semDef.await()
+
+            if (_uiState.value.activeAccount?.username != account.username) return@launch
 
             val scheduleList = (tkbRes as? RepoResult.Success)?.data ?: _uiState.value.schedule
             val examList = (examRes as? RepoResult.Success)?.data ?: _uiState.value.exams
@@ -290,14 +311,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadCourseSections(semesterCode: String) {
         val account = _uiState.value.activeAccount ?: return
-        viewModelScope.launch {
+        sectionsJob?.cancel()
+        sectionsJob = viewModelScope.launch {
             _uiState.update { it.copy(selectedSemesterCode = semesterCode, selectedSection = null) }
             when (val res = repo.fetchCourseSections(account, semesterCode)) {
                 is RepoResult.Success -> {
+                    if (_uiState.value.activeAccount?.username != account.username) return@launch
                     _uiState.update { it.copy(courseSections = res.data) }
                     if (!account.isDemo && res.data.isNotEmpty()) {
                         val enriched = repo.enrichAccountFromClassRoster(account, res.data)
-                        if (enriched != account) {
+                        if (_uiState.value.activeAccount?.username == account.username && enriched != account) {
                             _uiState.update {
                                 it.copy(
                                     activeAccount = enriched,
@@ -307,21 +330,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                 }
-                is RepoResult.Error -> _uiState.update { it.copy(bannerMessage = res.message) }
+                is RepoResult.Error -> {
+                    if (_uiState.value.activeAccount?.username == account.username) {
+                        _uiState.update { it.copy(bannerMessage = res.message) }
+                    }
+                }
             }
         }
     }
 
     fun selectCourseSection(section: CourseSection?) {
-        _uiState.update { it.copy(selectedSection = section, sectionAttendance = emptyList(), sectionStudents = emptyList()) }
+        sectionDetailJob?.cancel()
+        _uiState.update { it.copy(selectedSection = section, sectionAttendance = emptyList(), sectionStudents = emptyList(), isLoadingSectionDetail = false) }
         if (section == null) return
         val account = _uiState.value.activeAccount ?: return
-        viewModelScope.launch {
+        sectionDetailJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingSectionDetail = true) }
             val attDef = async { repo.fetchCourseAttendance(account, section.keyCheck) }
             val stuDef = async { repo.fetchCourseStudents(account, section.keyCheck) }
             val att = (attDef.await() as? RepoResult.Success)?.data ?: emptyList()
             val stu = (stuDef.await() as? RepoResult.Success)?.data ?: emptyList()
+            if (_uiState.value.activeAccount?.username != account.username || _uiState.value.selectedSection?.keyCheck != section.keyCheck) return@launch
             _uiState.update {
                 it.copy(
                     isLoadingSectionDetail = false,
@@ -354,7 +383,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadNotices(categoryKey: String, force: Boolean = false) {
-        viewModelScope.launch {
+        noticesJob?.cancel()
+        noticesJob = viewModelScope.launch {
             _uiState.update { it.copy(noticeCategory = categoryKey, isLoadingNotices = true) }
             val acc = _uiState.value.activeAccount
             val mssv = acc?.username.orEmpty()
@@ -365,6 +395,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 null
             }
             val items = repo.fetchPortalNotices(categoryKey, force, custom)
+            if (_uiState.value.noticeCategory != categoryKey) return@launch
             _uiState.update { it.copy(notices = items, isLoadingNotices = false) }
         }
     }
@@ -373,11 +404,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         vault.saveReminderSettings(settings)
         _uiState.update { it.copy(reminderSettings = settings) }
         ReminderScheduler.scheduleAll(getApplication(), settings, _uiState.value.schedule, _uiState.value.exams)
-    }
-
-    fun sendTestNotification() {
-        ReminderScheduler.sendTestNotification(getApplication(), _uiState.value.schedule)
-        _uiState.update { it.copy(bannerMessage = "Đã gửi thông báo thử lên thanh trạng thái!") }
     }
 
     fun addSv5tEvidence(criterion: String, title: String) {
@@ -424,8 +450,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun downloadAndInstallUpdate(onApkReady: (java.io.File) -> Unit) {
-        val url = _uiState.value.updateInfo?.downloadUrl ?: return
+    fun downloadAndInstallUpdate() {
+        if (_uiState.value.isDownloadingUpdate) return
+        val info = _uiState.value.updateInfo ?: return
+        val url = info.downloadUrl
+        if (url.isNullOrBlank()) {
+            _uiState.update { it.copy(updateError = "Bản phát hành chưa đính kèm tệp APK.") }
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isDownloadingUpdate = true, updateDownloadProgress = 0, updateError = null) }
             val res = vn.ehutech.pro.data.remote.GitHubUpdateChecker.downloadApk(
@@ -434,8 +466,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 onProgress = { pct -> _uiState.update { it.copy(updateDownloadProgress = pct) } },
             )
             res.onSuccess { file ->
-                _uiState.update { it.copy(isDownloadingUpdate = false, updateDownloadProgress = 100) }
-                onApkReady(file)
+                _uiState.update { it.copy(isDownloadingUpdate = false, updateDownloadProgress = 100, pendingApkFile = file) }
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(
@@ -445,6 +476,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    fun consumePendingApkFile() {
+        _uiState.update { it.copy(pendingApkFile = null) }
     }
 
     fun checkGitHubUpdate() {

@@ -22,6 +22,7 @@ import javax.crypto.spec.GCMParameterSpec
 class CryptoVault(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val vaultLock = Any()
 
     private fun getOrCreateSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -106,7 +107,7 @@ class CryptoVault(context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    fun saveAccount(account: SavedAccount, setActive: Boolean = true) {
+    fun saveAccount(account: SavedAccount, setActive: Boolean = true) = synchronized(vaultLock) {
         val list = getAccounts().filterNot { it.username == account.username }.toMutableList()
         list.add(0, account)
         persistAccounts(list)
@@ -115,15 +116,23 @@ class CryptoVault(context: Context) {
         }
     }
 
-    fun removeAccount(username: String) {
+    fun removeAccount(username: String) = synchronized(vaultLock) {
         val list = getAccounts().filterNot { it.username == username }
         persistAccounts(list)
+        prefs.edit()
+            .remove("cache_data_tkb_$username")
+            .remove("cache_ts_tkb_$username")
+            .remove("cache_data_exams_$username")
+            .remove("cache_ts_exams_$username")
+            .remove("cache_data_grades_$username")
+            .remove("cache_ts_grades_$username")
+            .apply()
         if (getActiveUsername() == username) {
             setActiveUsername(list.firstOrNull()?.username)
         }
     }
 
-    fun updateToken(username: String, newToken: String) {
+    fun updateToken(username: String, newToken: String) = synchronized(vaultLock) {
         val list = getAccounts().map {
             if (it.username == username) it.copy(token = newToken) else it
         }
@@ -219,12 +228,40 @@ class CryptoVault(context: Context) {
         prefs.edit().putString(KEY_STUDY_NOTES, arr.toString()).apply()
     }
 
-    fun getSeenNoticeUrls(): Set<String> =
-        prefs.getStringSet(KEY_SEEN_NOTICES, emptySet())?.toSet() ?: emptySet()
+    fun getSeenNoticeUrls(): Set<String> {
+        val fifoRaw = prefs.getString(KEY_SEEN_NOTICES_FIFO, null)
+        if (!fifoRaw.isNullOrBlank()) {
+            return runCatching {
+                val arr = JSONArray(fifoRaw)
+                buildSet {
+                    for (i in 0 until arr.length()) {
+                        val u = arr.optString(i)
+                        if (u.isNotBlank()) add(u)
+                    }
+                }
+            }.getOrDefault(emptySet())
+        }
+        return prefs.getStringSet(KEY_SEEN_NOTICES, emptySet())?.toSet() ?: emptySet()
+    }
 
-    fun markNoticeUrlsSeen(urls: Collection<String>) {
-        val merged = (getSeenNoticeUrls() + urls).take(200).toSet()
-        prefs.edit().putStringSet(KEY_SEEN_NOTICES, merged).apply()
+    fun markNoticeUrlsSeen(urls: Collection<String>) = synchronized(vaultLock) {
+        val existing = mutableListOf<String>()
+        val fifoRaw = prefs.getString(KEY_SEEN_NOTICES_FIFO, null)
+        if (!fifoRaw.isNullOrBlank()) {
+            runCatching {
+                val arr = JSONArray(fifoRaw)
+                for (i in 0 until arr.length()) {
+                    val u = arr.optString(i)
+                    if (u.isNotBlank()) existing.add(u)
+                }
+            }
+        } else {
+            existing.addAll(prefs.getStringSet(KEY_SEEN_NOTICES, emptySet()).orEmpty())
+        }
+        val merged = (existing + urls).distinct().takeLast(200)
+        val out = JSONArray()
+        merged.forEach { out.put(it) }
+        prefs.edit().putString(KEY_SEEN_NOTICES_FIFO, out.toString()).apply()
     }
 
     fun getSv5tEvidences(): List<Pair<String, String>> {
@@ -320,6 +357,7 @@ class CryptoVault(context: Context) {
         private const val KEY_REM_NEWS_ACT = "rem_news_act"
         private const val KEY_REM_NEWS_GRAD = "rem_news_grad"
         private const val KEY_SEEN_NOTICES = "seen_notice_urls"
+        private const val KEY_SEEN_NOTICES_FIFO = "seen_notice_urls_fifo"
         private const val KEY_SV5T_EVIDENCE = "sv5t_evidences"
         private const val KEY_STUDY_NOTES = "study_notes_v1"
     }

@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -78,9 +81,7 @@ fun AcademicsScreen(
 ) {
     var targetGpaInput by remember { mutableStateOf("3.60") }
     var remainingCreditsInput by remember { mutableStateOf("30") }
-    var selectedGradeSemKey by remember(state.grades) {
-        mutableStateOf(state.grades.firstOrNull()?.semesterKey)
-    }
+    var selectedGradeSemKey by remember { mutableStateOf<String?>(null) }
     val activeCodes = remember(state.schedule) {
         state.schedule.map { it.subjectCode.trim().uppercase() }.toSet()
     }
@@ -96,12 +97,13 @@ fun AcademicsScreen(
         vn.ehutech.pro.domain.StudyNotesEngine.generateFlashcards(state.studyNotes)
     }
 
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp + navBarBottom),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {

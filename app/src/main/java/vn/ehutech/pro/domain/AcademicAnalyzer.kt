@@ -10,7 +10,9 @@ import vn.ehutech.pro.data.model.WhatIfResult
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -25,22 +27,20 @@ object AcademicAnalyzer {
         13 to "18:00", 14 to "18:45", 15 to "19:30",
     )
 
+    private val endTimes = mapOf(
+        1 to "07:30", 2 to "08:15", 3 to "09:00",
+        4 to "10:05", 5 to "10:50", 6 to "11:35",
+        7 to "13:15", 8 to "14:00", 9 to "14:45",
+        10 to "15:50", 11 to "16:35", 12 to "17:20",
+        13 to "18:45", 14 to "19:30", 15 to "20:15",
+    )
+
     fun periodToStartTime(startPeriod: Int): String = startTimes[startPeriod] ?: "07:30"
 
     fun periodToEndTime(startPeriod: Int, numPeriods: Int): String {
         if (startPeriod !in startTimes) return "09:00"
-        val endPeriod = startPeriod + max(1, numPeriods) - 1
-        return when {
-            startPeriod >= 1 && endPeriod <= 3 -> "09:00"
-            startPeriod >= 4 && endPeriod <= 6 -> "11:35"
-            startPeriod >= 7 && endPeriod <= 9 -> "14:45"
-            startPeriod >= 10 && endPeriod <= 12 -> "17:20"
-            startPeriod >= 13 && endPeriod <= 15 -> "20:15"
-            endPeriod <= 6 -> "11:35"
-            endPeriod <= 9 -> "14:45"
-            endPeriod <= 12 -> "17:20"
-            else -> "20:15"
-        }
+        val endPeriod = (startPeriod + max(1, numPeriods) - 1).coerceIn(1, 15)
+        return endTimes[endPeriod] ?: "20:15"
     }
 
     fun dayLabel(dayOfWeek: Int): String = when (dayOfWeek) {
@@ -128,8 +128,8 @@ object AcademicAnalyzer {
         var latestCumCredits: Int? = null
 
         val inProgressCourses = mutableListOf<CourseGrade>()
-        val lowCourses = mutableListOf<CourseGrade>()
-        val retakeCandidates = mutableListOf<CourseGrade>()
+        val bestGradedByCode = linkedMapOf<String, CourseGrade>()
+        var anonymousIdx = 0
 
         semesters.forEach { sem ->
             // semesters đã sắp xếp mới nhất -> cũ nhất, chỉ lấy học kỳ mới nhất có số liệu tích lũy
@@ -142,23 +142,33 @@ object AcademicAnalyzer {
                     inProgressCourses.add(c)
                     return@forEach
                 }
-                gradedCourses++
-                val stc = c.credits
-                if (stc > 0 && c.score4 != null) {
-                    weighted4 += c.score4 * stc
-                    credits4 += stc
+                val codeKey = c.subjectCode.trim().uppercase().ifBlank { "ANON_${anonymousIdx++}" }
+                val prev = bestGradedByCode[codeKey]
+                if (prev == null || (c.score4 ?: -1.0) > (prev.score4 ?: -1.0)) {
+                    bestGradedByCode[codeKey] = c
                 }
-                if (stc > 0 && c.score10 != null) {
-                    weighted10 += c.score10 * stc
-                    credits10 += stc
-                }
-                val letter = c.letterGrade.uppercase()
-                if (letter in setOf("F", "D", "D+") || (c.score10 != null && c.score10 < 5.5)) {
-                    lowCourses.add(c)
-                }
-                if (stc >= 2 && c.score4 != null && c.score4 < 3.0) {
-                    retakeCandidates.add(c)
-                }
+            }
+        }
+
+        val lowCourses = mutableListOf<CourseGrade>()
+        val retakeCandidates = mutableListOf<CourseGrade>()
+        bestGradedByCode.values.forEach { c ->
+            gradedCourses++
+            val stc = c.credits
+            if (stc > 0 && c.score4 != null) {
+                weighted4 += c.score4 * stc
+                credits4 += stc
+            }
+            if (stc > 0 && c.score10 != null) {
+                weighted10 += c.score10 * stc
+                credits10 += stc
+            }
+            val letter = c.letterGrade.uppercase()
+            if (letter in setOf("F", "D", "D+") || (c.score10 != null && c.score10 < 5.5)) {
+                lowCourses.add(c)
+            }
+            if (stc >= 2 && c.score4 != null && c.score4 < 3.0) {
+                retakeCandidates.add(c)
             }
         }
 
@@ -200,36 +210,49 @@ object AcademicAnalyzer {
         targetGpa: Double,
         remainingCredits: Int,
     ): WhatIfResult {
-        if (remainingCredits <= 0) {
-            return WhatIfResult(null, false, null, "Số tín chỉ còn lại phải lớn hơn 0.")
+        if (earnedCredits < 0 || currentGpa < 0.0 || currentGpa > 4.0) {
+            return WhatIfResult(null, false, null, "Dữ liệu GPA hiện tại không hợp lệ.")
+        }
+        if (remainingCredits <= 0 || remainingCredits > 300) {
+            return WhatIfResult(null, false, null, "Số tín chỉ còn lại phải nằm trong khoảng 1 đến 300.")
         }
         if (targetGpa < 0.0 || targetGpa > 4.0) {
             return WhatIfResult(null, false, null, "GPA mục tiêu phải nằm trong khoảng 0.00 đến 4.00.")
         }
-        val totalCredits = earnedCredits + remainingCredits
-        val required = round2((targetGpa * totalCredits - currentGpa * earnedCredits) / remainingCredits)
+        val totalCredits = earnedCredits.toLong() + remainingCredits.toLong()
+        val rawRequired = (targetGpa * totalCredits - currentGpa * earnedCredits) / remainingCredits
+        val required = round2(rawRequired)
         val maxPossible = round2((currentGpa * earnedCredits + 4.0 * remainingCredits) / totalCredits)
 
         return when {
-            required <= 0.0 -> WhatIfResult(
+            rawRequired <= 0.0 -> WhatIfResult(
                 requiredGpa = 0.0,
                 feasible = true,
                 maxPossibleGpa = maxPossible,
-                message = "Bạn đã vượt mục tiêu %.2f! Chỉ cần duy trì ổn định.".format(targetGpa),
+                message = String.format(Locale.US, "Bạn đã vượt mục tiêu %.2f! Chỉ cần duy trì ổn định.", targetGpa),
             )
-            required > 4.0 -> WhatIfResult(
+            rawRequired > 4.0 -> WhatIfResult(
                 requiredGpa = required,
                 feasible = false,
                 maxPossibleGpa = maxPossible,
-                message = "Cần %.2f/4.00 — không khả thi nếu không học cải thiện môn điểm thấp. Mức tối đa nếu đạt toàn A là %.2f/4.00."
-                    .format(required, maxPossible),
+                message = String.format(
+                    Locale.US,
+                    "Cần %.2f/4.00 — không khả thi nếu không học cải thiện môn điểm thấp. Mức tối đa nếu đạt toàn A là %.2f/4.00.",
+                    required,
+                    maxPossible,
+                ),
             )
             else -> WhatIfResult(
                 requiredGpa = required,
                 feasible = true,
                 maxPossibleGpa = maxPossible,
-                message = "Để chạm %.2f sau %d tín chỉ tới, bạn cần đạt trung bình tối thiểu %.2f/4.00."
-                    .format(targetGpa, remainingCredits, required),
+                message = String.format(
+                    Locale.US,
+                    "Để chạm %.2f sau %d tín chỉ tới, bạn cần đạt trung bình tối thiểu %.2f/4.00.",
+                    targetGpa,
+                    remainingCredits,
+                    required,
+                ),
             )
         }
     }
@@ -455,6 +478,8 @@ object AcademicAnalyzer {
     fun extractAttendanceCode(raw: String): String? {
         val trimmed = raw.trim()
         if (trimmed.length == 4 && trimmed.all { it.isDigit() }) return trimmed
+        val keyed = Regex("""(?:code|ma|otp|qr_code)[\s:=/"']+?(\d{4})(?!\d)""", RegexOption.IGNORE_CASE).find(trimmed)
+        if (keyed != null) return keyed.groupValues[1]
         val match = Regex("""(?<!\d)(\d{4})(?!\d)""").find(trimmed)
         return match?.groupValues?.getOrNull(1)
     }
@@ -464,59 +489,82 @@ object AcademicAnalyzer {
         val inDate = DateTimeFormatter.ofPattern("dd/MM/yyyy")
         val inTime = DateTimeFormatter.ofPattern("HH:mm")
         val outFmt = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
+        val dtStamp = LocalDateTime.now(ZoneOffset.UTC).format(outFmt) + "Z"
 
-        val sb = StringBuilder()
-        sb.appendLine("BEGIN:VCALENDAR")
-        sb.appendLine("VERSION:2.0")
-        sb.appendLine("PRODID:-//e-HUTECH Pro//Android//VI")
-        sb.appendLine("CALSCALE:GREGORIAN")
-        sb.appendLine("X-WR-TIMEZONE:Asia/Ho_Chi_Minh")
+        val lines = mutableListOf(
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//e-HUTECH Pro//Android//VI",
+            "CALSCALE:GREGORIAN",
+            "X-WR-TIMEZONE:Asia/Ho_Chi_Minh",
+            "BEGIN:VTIMEZONE",
+            "TZID:Asia/Ho_Chi_Minh",
+            "BEGIN:STANDARD",
+            "DTSTART:19700101T000000",
+            "TZOFFSETFROM:+0700",
+            "TZOFFSETTO:+0700",
+            "TZNAME:+07",
+            "END:STANDARD",
+            "END:VTIMEZONE",
+        )
 
         sessions.forEachIndexed { idx, s ->
             runCatching {
                 val date = LocalDate.parse(s.dateStr, inDate)
-                val start = LocalDateTime.of(date, LocalTime.parse(s.startTime, inTime))
-                val end = LocalDateTime.of(date, LocalTime.parse(s.endTime, inTime))
-                sb.appendLine("BEGIN:VEVENT")
-                sb.appendLine("UID:ehutech-${s.subjectCode}-${date}-${s.startPeriod}-$idx@ehutech.pro")
-                sb.appendLine("DTSTART;TZID=Asia/Ho_Chi_Minh:${start.format(outFmt)}")
-                sb.appendLine("DTEND;TZID=Asia/Ho_Chi_Minh:${end.format(outFmt)}")
-                sb.appendLine("SUMMARY:${escapeIcs(s.subjectName)} (${s.subjectCode})")
-                sb.appendLine("LOCATION:${escapeIcs(s.room)}")
-                sb.appendLine("DESCRIPTION:${escapeIcs("Nhóm: ${s.group} | Tiết ${s.startPeriod} (${s.numPeriods} tiết) | GV: ${s.lecturer}")}")
-                sb.appendLine("END:VEVENT")
+                val start = LocalDateTime.of(date, LocalTime.parse(s.startTime.take(5), inTime))
+                val end = LocalDateTime.of(date, LocalTime.parse(s.endTime.take(5), inTime))
+                val safeCode = s.subjectCode.replace(Regex("[^A-Za-z0-9_-]"), "")
+                lines.add("BEGIN:VEVENT")
+                lines.add("UID:ehutech-$safeCode-$date-${s.startPeriod}-$idx@ehutech.pro")
+                lines.add("DTSTAMP:$dtStamp")
+                lines.add("DTSTART;TZID=Asia/Ho_Chi_Minh:${start.format(outFmt)}")
+                lines.add("DTEND;TZID=Asia/Ho_Chi_Minh:${end.format(outFmt)}")
+                lines.add("SUMMARY:${escapeIcs("${s.subjectName} (${s.subjectCode})")}")
+                lines.add("LOCATION:${escapeIcs(s.room)}")
+                lines.add("DESCRIPTION:${escapeIcs("Nhóm: ${s.group} | Tiết ${s.startPeriod} (${s.numPeriods} tiết) | GV: ${s.lecturer}")}")
+                lines.add("END:VEVENT")
             }
         }
-        sb.appendLine("END:VCALENDAR")
-        return sb.toString()
+        lines.add("END:VCALENDAR")
+        return lines.joinToString("\r\n") + "\r\n"
     }
 
-    /** Xuất bảng điểm sang CSV UTF-8 BOM (mở thẳng Excel hiển thị đủ dấu tiếng Việt). */
+    /** Xuất bảng điểm sang CSV UTF-8 BOM (mở thẳng Excel hiển thị đủ dấu tiếng Việt, chống formula injection). */
     fun generateGradesCsv(semesters: List<SemesterGrades>): String {
-        val sb = StringBuilder("\uFEFF")
-        sb.appendLine("Học kỳ,Mã HP,Tên học phần,STC,KT1,KT2,Thi,Điểm 10,Điểm 4,Điểm chữ")
+        val rows = mutableListOf("\uFEFFHọc kỳ,Mã HP,Tên học phần,STC,KT1,KT2,Thi,Điểm 10,Điểm 4,Điểm chữ")
+        fun csvCell(raw: String): String {
+            val safe = if (raw.isNotEmpty() && raw[0] in setOf('=', '+', '-', '@', '\t', '\r')) "'$raw" else raw
+            return "\"${safe.replace("\"", "\"\"")}\""
+        }
         semesters.forEach { sem ->
             sem.courses.forEach { c ->
-                val row = listOf(
-                    sem.semesterName,
-                    c.subjectCode,
-                    c.subjectName,
-                    c.credits.toString(),
-                    c.kt1,
-                    c.kt2,
-                    c.finalExam,
-                    c.score10?.toString() ?: "",
-                    c.score4?.toString() ?: "",
-                    c.letterGrade,
-                ).joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" }
-                sb.appendLine(row)
+                rows.add(
+                    listOf(
+                        sem.semesterName,
+                        c.subjectCode,
+                        c.subjectName,
+                        c.credits.toString(),
+                        c.kt1,
+                        c.kt2,
+                        c.finalExam,
+                        c.score10?.toString() ?: "",
+                        c.score4?.toString() ?: "",
+                        c.letterGrade,
+                    ).joinToString(",") { csvCell(it) },
+                )
             }
         }
-        return sb.toString()
+        return rows.joinToString("\r\n") + "\r\n"
     }
 
     private fun escapeIcs(value: String): String =
-        value.replace("\\", "\\\\").replace(",", "\\,").replace(";", "\\;").replace("\n", "\\n")
+        value
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+            .replace("\\", "\\\\")
+            .replace(",", "\\,")
+            .replace(";", "\\;")
+            .replace("\n", "\\n")
 
     private fun round2(v: Double): Double = (v * 100.0).roundToInt() / 100.0
 }

@@ -19,6 +19,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -28,6 +29,7 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.PreviewCallback {
@@ -36,8 +38,14 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
     private lateinit var surfaceView: SurfaceView
     private lateinit var scaleDetector: ScaleGestureDetector
     private val decoded = AtomicBoolean(false)
+    private val decodingBusy = AtomicBoolean(false)
+    private val decodeExecutor = Executors.newSingleThreadExecutor()
+    private var surfaceReady = false
+    private var previewWidth = 0
+    private var previewHeight = 0
     private var lastFrameMs = 0L
     private var currentZoomIdx = 0
+    private var zoomFloat = 0f
     private var maxZoomIdx = 0
     private var torchOn = false
     private lateinit var zoomLabel: TextView
@@ -55,7 +63,12 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
     private val cameraPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) startCameraIfReady() else finish()
+        if (granted) {
+            startCameraIfReady()
+        } else {
+            Toast.makeText(this, "Cần cấp quyền Camera để quét mã QR điểm danh.", Toast.LENGTH_LONG).show()
+            finish()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -165,13 +178,20 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        surfaceReady = true
         startCameraIfReady()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        surfaceReady = false
         releaseCamera()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (surfaceReady) startCameraIfReady()
     }
 
     override fun onPause() {
@@ -179,12 +199,22 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
         releaseCamera()
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        decodeExecutor.shutdownNow()
+    }
+
     private fun startCameraIfReady() {
+        if (!surfaceReady) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
         if (camera != null) return
+        var opened: Camera? = null
         runCatching {
             val cam = Camera.open()
-            cam.setDisplayOrientation(90)
+            opened = cam
+            val info = Camera.CameraInfo()
+            Camera.getCameraInfo(0, info)
+            cam.setDisplayOrientation(if (info.orientation == 270) 270 else 90)
             val params = cam.parameters
             if (params.supportedFocusModes?.contains(Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE) == true) {
                 params.focusMode = Camera.Parameters.FOCUS_MODE_CONTINUOUS_PICTURE
@@ -192,13 +222,21 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             if (params.isZoomSupported) {
                 maxZoomIdx = params.maxZoom
                 currentZoomIdx = 0
+                zoomFloat = 0f
             }
+            val hasFlash = params.supportedFlashModes?.contains(Camera.Parameters.FLASH_MODE_TORCH) == true
+            torchBtn.visibility = if (hasFlash) View.VISIBLE else View.GONE
             cam.parameters = params
+            val ps = cam.parameters.previewSize
+            previewWidth = ps.width
+            previewHeight = ps.height
             cam.setPreviewDisplay(surfaceView.holder)
             cam.setPreviewCallback(this)
             cam.startPreview()
             camera = cam
         }.onFailure {
+            runCatching { opened?.release() }
+            Toast.makeText(this, "Không thể khởi động camera.", Toast.LENGTH_SHORT).show()
             finish()
         }
     }
@@ -212,6 +250,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
                 params.zoom = clamped
                 cam.parameters = params
                 currentZoomIdx = clamped
+                zoomFloat = clamped.toFloat()
                 val ratio = params.zoomRatios?.getOrNull(clamped)?.let { it / 100f } ?: (1f + clamped * 0.1f)
                 zoomLabel.text = "Zoom %.1fx".format(ratio)
             }
@@ -238,26 +277,32 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
     }
 
     override fun onPreviewFrame(data: ByteArray?, cam: Camera?) {
-        if (data == null || cam == null || decoded.get()) return
+        if (data == null || cam == null || decoded.get() || previewWidth <= 0 || previewHeight <= 0) return
         val now = System.currentTimeMillis()
-        if (now - lastFrameMs < 160L) return
+        if (now - lastFrameMs < 180L) return
+        if (!decodingBusy.compareAndSet(false, true)) return
         lastFrameMs = now
 
-        val size = runCatching { cam.parameters.previewSize }.getOrNull() ?: return
-        val w = size.width
-        val h = size.height
-        runCatching {
-            val source = PlanarYUVLuminanceSource(data, w, h, 0, 0, w, h, false)
-            val bitmap = BinaryBitmap(HybridBinarizer(source))
-            val result = reader.decodeWithState(bitmap)
-            if (result != null && result.text.isNotBlank() && decoded.compareAndSet(false, true)) {
-                runOnUiThread {
-                    setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_QR_RESULT, result.text))
-                    finish()
+        val copy = data.copyOf()
+        val w = previewWidth
+        val h = previewHeight
+        decodeExecutor.execute {
+            try {
+                if (decoded.get()) return@execute
+                val source = PlanarYUVLuminanceSource(copy, w, h, 0, 0, w, h, false)
+                val bitmap = BinaryBitmap(HybridBinarizer(source))
+                val result = runCatching { reader.decodeWithState(bitmap) }.getOrNull()
+                if (result != null && result.text.isNotBlank() && decoded.compareAndSet(false, true)) {
+                    runOnUiThread {
+                        setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_QR_RESULT, result.text))
+                        finish()
+                    }
                 }
+            } finally {
+                reader.reset()
+                decodingBusy.set(false)
             }
         }
-        reader.reset()
     }
 
     private fun releaseCamera() {
@@ -268,6 +313,8 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
         }
         camera = null
         torchOn = false
+        if (::torchBtn.isInitialized) torchBtn.text = "Đèn: Tắt"
+        if (::zoomLabel.isInitialized) zoomLabel.text = "Zoom 1.0x"
     }
 
     companion object {

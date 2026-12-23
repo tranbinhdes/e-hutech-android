@@ -8,6 +8,8 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 
+import java.util.concurrent.ConcurrentHashMap
+
 data class PortalSource(
     val key: String,
     val name: String,
@@ -27,7 +29,7 @@ data class QuickPortalLink(
  */
 class HutechPortalClient {
 
-    private val memoryCache = mutableMapOf<String, Pair<Long, List<PortalNotice>>>()
+    private val memoryCache = ConcurrentHashMap<String, Pair<Long, List<PortalNotice>>>()
 
     suspend fun fetchNotices(
         categoryKey: String,
@@ -36,32 +38,40 @@ class HutechPortalClient {
     ): List<PortalNotice> =
         withContext(Dispatchers.IO) {
             val source = customSource ?: SOURCES.firstOrNull { it.key == categoryKey } ?: SOURCES.first()
+            val cacheKey = source.url
             val now = System.currentTimeMillis()
             if (!forceRefresh) {
-                memoryCache[source.key]?.let { (ts, items) ->
+                memoryCache[cacheKey]?.let { (ts, items) ->
                     if (now - ts < CACHE_TTL_MS && items.isNotEmpty()) return@withContext items
                 }
             }
 
             val html = runCatching {
-                val conn = (URL(source.url).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 8_000
-                    readTimeout = 12_000
-                    setRequestProperty(
-                        "User-Agent",
-                        "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/128.0 Mobile Safari/537.36",
-                    )
+                var conn: HttpURLConnection? = null
+                try {
+                    conn = (URL(source.url).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = 8_000
+                        readTimeout = 12_000
+                        setRequestProperty(
+                            "User-Agent",
+                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/128.0 Mobile Safari/537.36",
+                        )
+                    }
+                    if (conn.responseCode !in 200..299) return@runCatching null
+                    BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                } finally {
+                    conn?.disconnect()
                 }
-                val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-                conn.disconnect()
-                text
             }.getOrNull() ?: return@withContext fallbackNotices(source)
 
             val parsed = parseAnchors(html, source)
-            val result = if (parsed.isNotEmpty()) parsed else fallbackNotices(source)
-            memoryCache[source.key] = now to result
-            result
+            if (parsed.isNotEmpty()) {
+                memoryCache[cacheKey] = now to parsed
+                parsed
+            } else {
+                fallbackNotices(source)
+            }
         }
 
     private fun parseAnchors(html: String, source: PortalSource): List<PortalNotice> {
@@ -88,6 +98,7 @@ class HutechPortalClient {
 
             val fullUrl = when {
                 rawHref.startsWith("http") -> rawHref
+                rawHref.startsWith("//") -> "https:$rawHref"
                 rawHref.startsWith("/") -> "https://www.hutech.edu.vn$rawHref"
                 else -> "https://www.hutech.edu.vn/$rawHref"
             }

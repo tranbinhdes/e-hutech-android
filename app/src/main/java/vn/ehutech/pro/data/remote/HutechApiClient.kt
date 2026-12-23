@@ -33,21 +33,23 @@ class HutechApiClient(
     private val failureThreshold: Int = 5,
     private val recoveryTimeoutMs: Long = 30_000L,
 ) {
+    private val circuitLock = Any()
     @Volatile private var consecutiveFailures = 0
     @Volatile private var openedAtMs: Long? = null
     @Volatile private var lastLatencyMs: Long = 0L
     @Volatile private var lastStatusCode: Int = 200
+    @Volatile private var lastReachable: Boolean = true
 
     private val totalRequests = AtomicInteger(0)
     private val failedRequests = AtomicInteger(0)
     private val reauthCount = AtomicInteger(0)
 
-    fun circuitState(): String {
+    fun circuitState(): String = synchronized(circuitLock) {
         val opened = openedAtMs ?: return "CLOSED"
         return if (System.currentTimeMillis() - opened >= recoveryTimeoutMs) "HALF-OPEN" else "OPEN"
     }
 
-    private fun checkCircuit(): String? {
+    private fun checkCircuit(): String? = synchronized(circuitLock) {
         val opened = openedAtMs ?: return null
         val elapsed = System.currentTimeMillis() - opened
         if (elapsed < recoveryTimeoutMs) {
@@ -57,13 +59,15 @@ class HutechApiClient(
         return null
     }
 
-    private fun recordSuccess() {
+    private fun recordSuccess() = synchronized(circuitLock) {
         consecutiveFailures = 0
         openedAtMs = null
+        lastReachable = true
     }
 
-    private fun recordFailure() {
+    private fun recordFailure() = synchronized(circuitLock) {
         consecutiveFailures++
+        lastReachable = false
         if (consecutiveFailures >= failureThreshold) {
             openedAtMs = System.currentTimeMillis()
         }
@@ -155,22 +159,28 @@ class HutechApiClient(
                     .put("lat", campus.lat)
                     .put("long", campus.lng),
             )
-        return requestAuthenticated("POST", DIEM_DANH_SUBMIT_ENDPOINT, body.toString(), token, mobileHeaders = true, onReauth = onReauth)
+        return requestAuthenticated("POST", DIEM_DANH_SUBMIT_ENDPOINT, body.toString(), token, mobileHeaders = true, maxRetries = 0, onReauth = onReauth)
     }
 
     suspend fun ping(): ApiHealthMetrics = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         runCatching {
-            val conn = (URL(BASE_URL).openConnection() as HttpURLConnection).apply {
-                requestMethod = "HEAD"
-                connectTimeout = 6_000
-                readTimeout = 6_000
+            var conn: HttpURLConnection? = null
+            val code: Int
+            try {
+                conn = (URL(BASE_URL).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    connectTimeout = 6_000
+                    readTimeout = 6_000
+                }
+                code = conn.responseCode
+            } finally {
+                conn?.disconnect()
             }
-            val code = conn.responseCode
-            conn.disconnect()
             val latency = System.currentTimeMillis() - started
             lastLatencyMs = latency
             lastStatusCode = code
+            lastReachable = true
             ApiHealthMetrics(
                 reachable = true,
                 latencyMs = latency,
@@ -183,6 +193,7 @@ class HutechApiClient(
         }.getOrElse {
             val latency = System.currentTimeMillis() - started
             lastLatencyMs = latency
+            lastReachable = false
             ApiHealthMetrics(
                 reachable = false,
                 latencyMs = latency,
@@ -196,7 +207,7 @@ class HutechApiClient(
     }
 
     fun currentMetrics(): ApiHealthMetrics = ApiHealthMetrics(
-        reachable = circuitState() != "OPEN",
+        reachable = lastReachable && circuitState() != "OPEN",
         latencyMs = lastLatencyMs,
         statusCode = lastStatusCode,
         circuitState = circuitState(),
@@ -211,14 +222,15 @@ class HutechApiClient(
         payload: String?,
         token: String,
         mobileHeaders: Boolean,
+        maxRetries: Int = 2,
         onReauth: (suspend () -> String?)?,
     ): ApiRawResponse {
-        val first = request(method, endpoint, payload, token, mobileHeaders)
+        val first = request(method, endpoint, payload, token, mobileHeaders, maxRetries)
         if (!first.ok && first.statusCode in setOf(401, 403) && onReauth != null) {
             val refreshed = onReauth()
             if (!refreshed.isNullOrBlank()) {
                 reauthCount.incrementAndGet()
-                return request(method, endpoint, payload, refreshed, mobileHeaders)
+                return request(method, endpoint, payload, refreshed, mobileHeaders, maxRetries)
             }
         }
         return first
@@ -243,8 +255,9 @@ class HutechApiClient(
         for (attempt in 1..attempts) {
             totalRequests.incrementAndGet()
             val started = System.currentTimeMillis()
+            var conn: HttpURLConnection? = null
             try {
-                val conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
+                conn = (URL(fullUrl).openConnection() as HttpURLConnection).apply {
                     requestMethod = method
                     connectTimeout = 10_000
                     readTimeout = 20_000
@@ -268,16 +281,15 @@ class HutechApiClient(
                 val body = stream?.let {
                     BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() }
                 } ?: ""
-                conn.disconnect()
 
-                if (code in 200..201) {
+                if (code in 200..299) {
                     recordSuccess()
                     return@withContext ApiRawResponse(ok = true, statusCode = code, body = body)
                 }
 
                 if (code >= 500 || code == 429) {
                     failedRequests.incrementAndGet()
-                    lastErr = ApiRawResponse(false, code, body, "Lỗi máy chủ ($code)")
+                    lastErr = ApiRawResponse(false, code, body, extractApiError(body, code))
                     if (attempt < attempts) {
                         delay(500L * (1L shl (attempt - 1)))
                         continue
@@ -286,6 +298,7 @@ class HutechApiClient(
                     return@withContext lastErr
                 }
 
+                failedRequests.incrementAndGet()
                 return@withContext ApiRawResponse(
                     ok = false,
                     statusCode = code,
@@ -302,6 +315,8 @@ class HutechApiClient(
                 }
                 recordFailure()
                 return@withContext lastErr
+            } finally {
+                conn?.disconnect()
             }
         }
         lastErr
@@ -310,12 +325,19 @@ class HutechApiClient(
     private fun extractApiError(rawBody: String, statusCode: Int): String {
         runCatching {
             val obj = JSONObject(rawBody)
-            val reason = obj.optJSONObject("reasons")?.optString("message").orEmpty()
-            if (reason.isNotBlank()) return reason
-            val errMsg = obj.optString("errorMessage").orEmpty()
-            if (errMsg.isNotBlank()) return errMsg
-            val msg = obj.optString("message").orEmpty()
-            if (msg.isNotBlank()) return msg
+            val reasons = obj.optJSONObject("reasons")
+            if (reasons != null && !reasons.isNull("message")) {
+                val r = reasons.optString("message").trim()
+                if (r.isNotBlank()) return r
+            }
+            if (!obj.isNull("errorMessage")) {
+                val errMsg = obj.optString("errorMessage").trim()
+                if (errMsg.isNotBlank()) return errMsg
+            }
+            if (!obj.isNull("message")) {
+                val msg = obj.optString("message").trim()
+                if (msg.isNotBlank()) return msg
+            }
         }
         return when (statusCode) {
             401 -> "Phiên đăng nhập hết hạn. Vui lòng đăng nhập lại."

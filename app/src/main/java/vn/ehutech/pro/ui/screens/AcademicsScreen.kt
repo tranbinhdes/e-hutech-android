@@ -508,7 +508,10 @@ fun AcademicsScreen(
                     } else {
                         item {
                             val present = state.sectionAttendance.count { it.isPresent }
+                            val absent = state.sectionAttendance.count { it.isAbsent }
                             val total = state.sectionAttendance.size
+                            val maxAllowedAbsent = (total * 0.20).toInt()
+                            val remainingAllowed = (maxAllowedAbsent - absent).coerceAtLeast(0)
                             BentoCard(modifier = Modifier.fillMaxWidth()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -517,6 +520,28 @@ fun AcademicsScreen(
                                 ) {
                                     Text("Lịch sử điểm danh", style = MaterialTheme.typography.titleMedium)
                                     StatusPill("$present/$total buổi có mặt", HutechColors.Emerald)
+                                }
+                                if (total > 0) {
+                                    Spacer(Modifier.height(8.dp))
+                                    val (warnColor, warnText) = when {
+                                        absent > maxAllowedAbsent -> HutechColors.Crimson to "Nguy cơ cấm thi: Đã vắng $absent/$total buổi (vượt ngưỡng 20%)"
+                                        absent > 0 && remainingAllowed == 0 -> HutechColors.Amber to "Đã vắng $absent/$maxAllowedAbsent buổi tối đa — không nên nghỉ thêm!"
+                                        else -> HutechColors.Emerald to "Đã vắng $absent buổi • Còn được nghỉ tối đa $remainingAllowed/$maxAllowedAbsent buổi (20%)"
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = warnColor.copy(alpha = 0.12f),
+                                        border = BorderStroke(1.dp, warnColor.copy(alpha = 0.35f)),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(
+                                            text = warnText,
+                                            color = warnColor,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 if (state.sectionAttendance.isEmpty()) {

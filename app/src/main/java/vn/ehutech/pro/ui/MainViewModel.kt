@@ -290,6 +290,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshAllData(force = false)
         } else {
             ReminderScheduler.cancelAll(getApplication())
+            vn.ehutech.pro.widget.EhutechWidgetUpdater.refreshAll(getApplication())
         }
     }
 
@@ -335,6 +336,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 loadCourseSections(firstSem)
             }
             ReminderScheduler.scheduleAll(getApplication(), _uiState.value.reminderSettings, scheduleList, examList)
+            vn.ehutech.pro.widget.EhutechWidgetUpdater.refreshAll(getApplication())
         }
     }
 

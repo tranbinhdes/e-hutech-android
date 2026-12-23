@@ -1,5 +1,7 @@
 package vn.ehutech.pro.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,9 +47,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -626,10 +631,12 @@ private fun ClassicTimetableCard(
 
 @Composable
 private fun SessionDetailSheetContent(session: ScheduleSession) {
+    val context = LocalContext.current
     val endPeriod = session.startPeriod + session.numPeriods - 1
     val lecturers = session.lecturers.ifEmpty {
         listOfNotNull(session.lecturer.takeIf { it.isNotBlank() })
     }
+    val roomInfo = remember(session.room) { AcademicAnalyzer.parseHutechRoom(session.room) }
 
     Column(
         modifier = Modifier
@@ -679,6 +686,52 @@ private fun SessionDetailSheetContent(session: ScheduleSession) {
                 if (session.credits.isNotBlank()) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
                     DetailRow("Số tín chỉ", session.credits)
+                }
+            }
+        }
+
+        if (roomInfo != null) {
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "${roomInfo.campusName} • ${roomInfo.detail}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = roomInfo.address,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!roomInfo.isOnline && roomInfo.lat != null && roomInfo.lng != null) {
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val label = Uri.encode("HUTECH ${roomInfo.campusName}")
+                                val geoUri = Uri.parse("geo:${roomInfo.lat},${roomInfo.lng}?q=${roomInfo.lat},${roomInfo.lng}($label)")
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, geoUri)) }
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Chỉ đường", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }

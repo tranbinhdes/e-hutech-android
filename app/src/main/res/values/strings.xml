@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">eHutech Pro</string>
+    <string name="widget_small_label">eHutech Nhỏ (2×2)</string>
+    <string name="widget_small_desc">Tiết tiếp theo và mở nhanh Thẻ QR</string>
+    <string name="widget_medium_label">eHutech Vừa (4×2)</string>
+    <string name="widget_medium_desc">Tiết tiếp theo, Điểm danh QR &amp; Thẻ QR</string>
+    <string name="widget_large_label">eHutech Lớn (4×3)</string>
+    <string name="widget_large_desc">Toàn bộ lịch học hôm nay, lịch thi &amp; nút nhanh</string>
 </resources>

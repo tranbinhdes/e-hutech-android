@@ -39,6 +39,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     val sessions = repo.loadCachedSchedule(acc)
                     val exams = repo.loadCachedExams(acc)
                     ReminderScheduler.scheduleAll(context, settings, sessions, exams)
+                    vn.ehutech.pro.widget.EhutechWidgetUpdater.refreshAll(context)
                 } else {
                     ReminderScheduler.cancelAll(context)
                 }
@@ -68,6 +69,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     )
                     // Tự đặt tiếp bản tin 06:00 cho ngày mai để lặp đều mỗi ngày
                     ReminderScheduler.scheduleNextDailyBrief(context, settings)
+                    vn.ehutech.pro.widget.EhutechWidgetUpdater.refreshAll(context)
                 }
                 return
             }

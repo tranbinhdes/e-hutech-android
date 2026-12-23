@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching { File(cacheDir, "exports/ehutech_update.apk").delete() }
         }
+        handleWidgetIntent(intent)
 
         setContent {
             val state by viewModel.uiState.collectAsState()
@@ -297,6 +298,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetIntent(intent)
+    }
+
+    private fun handleWidgetIntent(intent: Intent?) {
+        val action = intent?.getStringExtra(vn.ehutech.pro.widget.EhutechWidgetUpdater.EXTRA_WIDGET_ACTION) ?: return
+        intent.removeExtra(vn.ehutech.pro.widget.EhutechWidgetUpdater.EXTRA_WIDGET_ACTION)
+        when (action) {
+            vn.ehutech.pro.widget.EhutechWidgetUpdater.ACTION_OPEN_QR -> viewModel.openStudentIdDialog(true)
+            vn.ehutech.pro.widget.EhutechWidgetUpdater.ACTION_OPEN_ATTENDANCE -> viewModel.openAttendanceSheet(true)
+            vn.ehutech.pro.widget.EhutechWidgetUpdater.ACTION_OPEN_TKB -> viewModel.openSchedule(vn.ehutech.pro.ui.ScheduleSubTab.TIMETABLE)
         }
     }
 

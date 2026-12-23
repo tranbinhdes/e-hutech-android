@@ -566,5 +566,55 @@ object AcademicAnalyzer {
             .replace(";", "\\;")
             .replace("\n", "\\n")
 
+    data class RoomLocationInfo(
+        val campusName: String,
+        val address: String,
+        val detail: String,
+        val lat: Double?,
+        val lng: Double?,
+        val isOnline: Boolean = false,
+    )
+
+    /** Phân tích mã phòng học HUTECH (VD: B-08.09, E1-04.02, R-02.01, U-03.05, ONLINE67) ra Cơ sở + Tòa + Tầng + GPS. */
+    fun parseHutechRoom(room: String): RoomLocationInfo? {
+        val clean = room.trim().uppercase()
+        if (clean.isBlank() || clean == "—") return null
+        if (clean.contains("ONLINE") || clean.contains("TRỰC TUYẾN") || clean.contains("TEAMS")) {
+            return RoomLocationInfo(
+                campusName = "Học trực tuyến (Online)",
+                address = "LMS HUTECH / Microsoft Teams",
+                detail = "Phòng $clean",
+                lat = null,
+                lng = null,
+                isOnline = true,
+            )
+        }
+        val match = Regex("""^([A-Z]\d?)[-.\s]?(\d{2})\.?(\d{2})?""").find(clean)
+        val building = match?.groupValues?.getOrNull(1) ?: clean.take(1)
+        val floor = match?.groupValues?.getOrNull(2)?.toIntOrNull()
+        val roomNo = match?.groupValues?.getOrNull(3)?.takeIf { it.isNotBlank() }
+        val detail = buildList {
+            add("Tòa $building")
+            if (floor != null) add("Tầng $floor")
+            if (roomNo != null) add("Phòng $roomNo")
+        }.joinToString(" • ")
+
+        val campus = when {
+            building.startsWith("E") -> vn.ehutech.pro.data.model.HutechCampuses.ALL[1] // Thủ Đức Khu E
+            building.startsWith("U") -> vn.ehutech.pro.data.model.HutechCampuses.ALL[2] // Ung Văn Khiêm
+            building.startsWith("R") -> vn.ehutech.pro.data.model.HutechCampuses.ALL[3] // Hitech Park Khu R
+            building.startsWith("D") || building.startsWith("M") -> vn.ehutech.pro.data.model.HutechCampuses.ALL[4] // Medical
+            else -> vn.ehutech.pro.data.model.HutechCampuses.ALL[0] // Sài Gòn (A, B, C)
+        }
+        return RoomLocationInfo(
+            campusName = campus.shortName,
+            address = campus.address,
+            detail = detail,
+            lat = campus.lat,
+            lng = campus.lng,
+            isOnline = false,
+        )
+    }
+
     private fun round2(v: Double): Double = (v * 100.0).roundToInt() / 100.0
 }

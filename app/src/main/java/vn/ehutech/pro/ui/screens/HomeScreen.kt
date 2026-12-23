@@ -149,7 +149,7 @@ fun HomeScreen(
         listOf(
             QuickTile("Học phí", Icons.Rounded.AccountBalanceWallet, HutechColors.GoldDark) { onOpenUrl("https://hocvudientu.hutech.edu.vn") },
             QuickTile("Đánh giá ĐRL", Icons.Rounded.EmojiEvents, HutechColors.Emerald) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
-            QuickTile("Khảo sát", Icons.AutoMirrored.Rounded.Assignment, HutechColors.Sky) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
+            QuickTile("Đánh giá GV", Icons.AutoMirrored.Rounded.Assignment, HutechColors.Sky) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
             QuickTile("Xác nhận SV", Icons.Rounded.VerifiedUser, HutechColors.CobaltDark) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
             QuickTile("ĐKHP", Icons.Rounded.CalendarMonth, HutechColors.Amber) { onOpenUrl("https://daotao.hutech.edu.vn/course-registration/") },
             QuickTile("LMS / Thư viện", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF06B6D4)) { onOpenUrl("https://lib.hutech.edu.vn") },

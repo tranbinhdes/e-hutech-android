@@ -270,6 +270,48 @@ fun UtilitiesScreen(
                     }
                 }
 
+                // Đường link nhanh đánh giá ĐRL cá nhân, đánh giá giảng viên & dịch vụ SV
+                item {
+                    val evalLinks = remember {
+                        listOf(
+                            Triple("Đánh giá Điểm rèn luyện cá nhân", "Chấm điểm ĐRL học kỳ & nộp minh chứng", "https://sinhvien.hutech.edu.vn/workspace"),
+                            Triple("Đánh giá Giảng viên / Khảo sát", "Khảo sát hoạt động giảng dạy (bắt buộc để xem điểm)", "https://sinhvien.hutech.edu.vn/workspace"),
+                            Triple("Học vụ điện tử & Giấy xác nhận", "Xem học phí, xin giấy xác nhận sinh viên, bảng điểm", "https://hocvudientu.hutech.edu.vn"),
+                            Triple("Đăng ký học phần (ĐKHP)", "Cổng đăng ký môn học chính thức", "https://daotao.hutech.edu.vn/course-registration/"),
+                            Triple("Cổng Sinh viên 5 tốt (Phòng CTSV)", "Tiêu chuẩn, đợt xét & hướng dẫn SV5T", "https://www.hutech.edu.vn/phongctsv/sinh-vien-5-tot"),
+                            Triple("Phản ánh - Góp ý & Hỗ trợ SV", "Gửi phản ánh, đề xuất trực tuyến tới nhà trường", "https://sinhvien.hutech.edu.vn/workspace"),
+                        )
+                    }
+                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        Text("Đánh giá & Dịch vụ Sinh viên", style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.height(8.dp))
+                        evalLinks.forEachIndexed { idx, (title, sub, url) ->
+                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onOpenUrl(url) }
+                                    .padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(title, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(sub, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (state.sv5tEvidences.isNotEmpty()) {
                     item { SectionHeader("Minh chứng đã lưu (${state.sv5tEvidences.size})") }
                     items(state.sv5tEvidences.indices.toList()) { idx ->

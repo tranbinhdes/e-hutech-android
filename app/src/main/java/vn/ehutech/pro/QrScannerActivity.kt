@@ -29,6 +29,7 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -115,17 +116,26 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             text = "Zoom 1.0x"
             setTextColor(Color.WHITE)
             textSize = 13f
-            setPadding((12 * dp).toInt(), (4 * dp).toInt(), (12 * dp).toInt(), (8 * dp).toInt())
+            gravity = Gravity.CENTER
+            setPadding((14 * dp).toInt(), (5 * dp).toInt(), (14 * dp).toInt(), (5 * dp).toInt())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#990F172A"))
+                cornerRadius = 16 * dp
+            }
         }
-        bottomCol.addView(zoomLabel)
+        val zoomLabelLp = LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = (10 * dp).toInt()
+        }
+        bottomCol.addView(zoomLabel, zoomLabelLp)
 
         val zoomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        listOf("1x" to 0f, "2x" to 0.35f, "3x" to 0.7f, "Max" to 1f).forEach { (label, ratio) ->
+        listOf("1x" to 100, "2x" to 200, "3x" to 300, "Max" to Int.MAX_VALUE).forEach { (label, targetRatio) ->
             val pill = makePillButton(label, dp) {
-                if (maxZoomIdx > 0) applyZoom((maxZoomIdx * ratio).toInt().coerceIn(0, maxZoomIdx))
+                applyZoomByRatio(targetRatio)
             }
             val lp = LinearLayout.LayoutParams(-2, -2).apply {
                 setMargins((6 * dp).toInt(), 0, (6 * dp).toInt(), (12 * dp).toInt())
@@ -241,6 +251,21 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
         }
     }
 
+    private fun applyZoomByRatio(targetPercent: Int) {
+        val cam = camera ?: return
+        runCatching {
+            val params = cam.parameters
+            if (!params.isZoomSupported) return
+            val ratios = params.zoomRatios
+            val idx = if (targetPercent == Int.MAX_VALUE || ratios.isNullOrEmpty()) {
+                params.maxZoom
+            } else {
+                ratios.indices.minByOrNull { kotlin.math.abs(ratios[it] - targetPercent) } ?: 0
+            }
+            applyZoom(idx)
+        }
+    }
+
     private fun applyZoom(targetIdx: Int) {
         val cam = camera ?: return
         runCatching {
@@ -252,7 +277,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
                 currentZoomIdx = clamped
                 zoomFloat = clamped.toFloat()
                 val ratio = params.zoomRatios?.getOrNull(clamped)?.let { it / 100f } ?: (1f + clamped * 0.1f)
-                zoomLabel.text = "Zoom %.1fx".format(ratio)
+                zoomLabel.text = String.format(Locale.US, "Zoom %.1fx", ratio)
             }
         }
     }

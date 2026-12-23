@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoGraph
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -84,6 +85,14 @@ fun AcademicsScreen(
     var selectedGradeSemKey by remember { mutableStateOf<String?>(null) }
     val activeCodes = remember(state.schedule) {
         state.schedule.map { it.subjectCode.trim().uppercase() }.toSet()
+    }
+    val scheduleByCode = remember(state.schedule) {
+        state.schedule.associateBy { it.subjectCode.trim().uppercase() }
+    }
+    val creditsByCode = remember(state.grades) {
+        state.grades.flatMap { it.courses }
+            .filter { it.subjectCode.isNotBlank() && it.credits > 0 }
+            .associate { it.subjectCode.trim().uppercase() to it.credits.toString() }
     }
     var studyQuery by remember { mutableStateOf("") }
     var newNoteSubject by remember { mutableStateOf("") }
@@ -368,6 +377,20 @@ fun AcademicsScreen(
                     }
 
                     val activeSem = state.grades.firstOrNull { it.semesterKey == selectedGradeSemKey } ?: state.grades.first()
+                    val gradedInSem = activeSem.courses.filter { AcademicAnalyzer.isCourseGraded(it, activeCodes) }
+                    val hasInProgressInSem = gradedInSem.size < activeSem.courses.size
+                    val displaySemGpa = if (hasInProgressInSem) {
+                        val validG = gradedInSem.filter { it.credits > 0 && it.score4 != null }
+                        val tcSum = validG.sumOf { it.credits }
+                        if (tcSum > 0) validG.sumOf { (it.score4 ?: 0.0) * it.credits } / tcSum else null
+                    } else {
+                        activeSem.semesterGpa4
+                    }
+                    val displaySemCredits = if (hasInProgressInSem) {
+                        gradedInSem.filter { (it.score4 ?: 0.0) > 0.0 }.sumOf { it.credits }
+                    } else {
+                        activeSem.earnedCredits
+                    }
                     item {
                         BentoCard(modifier = Modifier.fillMaxWidth()) {
                             Row(
@@ -375,12 +398,21 @@ fun AcademicsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Column {
-                                    Text("GPA Học kỳ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(activeSem.semesterGpa4?.let { "%.2f".format(it) } ?: "—", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        text = if (hasInProgressInSem) "GPA tạm tính (${gradedInSem.size}/${activeSem.courses.size} môn)" else "GPA Học kỳ",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        text = displaySemGpa?.let { "%.2f".format(it) } ?: "—",
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("Tín chỉ đạt", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("${activeSem.earnedCredits} TC", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text("$displaySemCredits TC", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                                 }
                             }
                         }
@@ -417,12 +449,26 @@ fun AcademicsScreen(
                                 Column(horizontalAlignment = Alignment.End) {
                                     StatusPill(if (graded) course.letterGrade else "Đang học", gradeColor)
                                     Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = if (graded) "${course.score10 ?: "—"} / ${course.score4 ?: "—"}" else "Chưa có điểm",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (graded) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    if (graded) {
+                                        Text(
+                                            text = "${course.score10 ?: "—"} điểm",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = "Hệ 4: ${course.score4 ?: "—"}",
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Chưa có điểm",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -539,6 +585,24 @@ fun AcademicsScreen(
                         }
                     }
                     items(state.courseSections) { sec ->
+                        val codeKey = sec.subjectCode.trim().uppercase()
+                        val tkbMatch = scheduleByCode[codeKey]
+                        val groupClean = sec.group.takeIf { it.isNotBlank() && it != "—" } ?: tkbMatch?.group.orEmpty()
+                        val creditsClean = sec.credits.takeIf { it.isNotBlank() && it != "—" } ?: tkbMatch?.credits?.takeIf { it.isNotBlank() } ?: creditsByCode[codeKey].orEmpty()
+                        val lecturerClean = sec.lecturer.takeIf { it.isNotBlank() && it != "—" } ?: tkbMatch?.lecturer.orEmpty()
+                        val roomClean = sec.room.takeIf { it.isNotBlank() && it != "—" } ?: tkbMatch?.room?.takeIf { it != "—" }.orEmpty()
+
+                        val line1 = buildList {
+                            if (sec.subjectCode.isNotBlank() && sec.subjectCode != "—") add(sec.subjectCode)
+                            if (groupClean.isNotBlank()) add("Nhóm $groupClean")
+                            if (creditsClean.isNotBlank()) add("$creditsClean TC")
+                        }.joinToString(" • ")
+
+                        val line2 = buildList {
+                            if (lecturerClean.isNotBlank()) add("GV: $lecturerClean")
+                            if (roomClean.isNotBlank()) add("Phòng: $roomClean")
+                        }.joinToString(" • ")
+
                         BentoCard(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = { onSelectSection(sec) },
@@ -548,20 +612,28 @@ fun AcademicsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(sec.subjectName, style = MaterialTheme.typography.titleMedium)
-                                    Text(
-                                        text = "${sec.subjectCode} • Nhóm ${sec.group} • ${sec.credits} TC",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = "GV: ${sec.lecturer} • Phòng: ${sec.room}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    if (line1.isNotBlank()) {
+                                        Text(
+                                            text = line1,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    if (line2.isNotBlank()) {
+                                        Text(
+                                            text = line2,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(
+                                    Icons.Rounded.ChevronRight,
+                                    contentDescription = "Xem chi tiết",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         }
                     }

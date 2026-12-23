@@ -6,8 +6,15 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.MultiFormatWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import vn.ehutech.pro.MainActivity
 import vn.ehutech.pro.R
 import vn.ehutech.pro.data.local.CryptoVault
@@ -16,49 +23,60 @@ import vn.ehutech.pro.data.model.ScheduleSession
 import vn.ehutech.pro.data.repository.HutechRepository
 import vn.ehutech.pro.domain.AcademicAnalyzer
 import java.time.Duration
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
-class EhutechWidgetSmallProvider : AppWidgetProvider() {
+enum class WidgetTier { SMALL, MEDIUM, LARGE }
+
+abstract class BaseEhutechWidgetProvider(
+    private val defaultTier: WidgetTier,
+) : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        EhutechWidgetUpdater.updateSmall(context, appWidgetManager, appWidgetIds)
+        EhutechWidgetUpdater.updateWidgets(context, appWidgetManager, appWidgetIds, defaultTier)
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        EhutechWidgetUpdater.updateSingleWidget(context, appWidgetManager, appWidgetId, newOptions, defaultTier)
     }
 }
 
-class EhutechWidgetMediumProvider : AppWidgetProvider() {
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        EhutechWidgetUpdater.updateMedium(context, appWidgetManager, appWidgetIds)
-    }
-}
-
-class EhutechWidgetLargeProvider : AppWidgetProvider() {
-    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        EhutechWidgetUpdater.updateLarge(context, appWidgetManager, appWidgetIds)
-    }
-}
+class EhutechWidgetSmallProvider : BaseEhutechWidgetProvider(WidgetTier.SMALL)
+class EhutechWidgetMediumProvider : BaseEhutechWidgetProvider(WidgetTier.MEDIUM)
+class EhutechWidgetLargeProvider : BaseEhutechWidgetProvider(WidgetTier.LARGE)
 
 object EhutechWidgetUpdater {
     const val EXTRA_WIDGET_ACTION = "widget_action"
     const val ACTION_OPEN_QR = "open_qr"
     const val ACTION_OPEN_ATTENDANCE = "open_attendance"
+    const val ACTION_SCAN_QR_DIRECT = "scan_qr_direct"
     const val ACTION_OPEN_TKB = "open_tkb"
 
     private val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
+    @Volatile
+    private var cachedQrKey: String? = null
+    @Volatile
+    private var cachedQrBitmap: Bitmap? = null
+
     fun refreshAll(context: Context) {
         runCatching {
             val mgr = AppWidgetManager.getInstance(context)
             val smallIds = mgr.getAppWidgetIds(ComponentName(context, EhutechWidgetSmallProvider::class.java))
-            if (smallIds.isNotEmpty()) updateSmall(context, mgr, smallIds)
+            if (smallIds.isNotEmpty()) updateWidgets(context, mgr, smallIds, WidgetTier.SMALL)
 
             val medIds = mgr.getAppWidgetIds(ComponentName(context, EhutechWidgetMediumProvider::class.java))
-            if (medIds.isNotEmpty()) updateMedium(context, mgr, medIds)
+            if (medIds.isNotEmpty()) updateWidgets(context, mgr, medIds, WidgetTier.MEDIUM)
 
             val largeIds = mgr.getAppWidgetIds(ComponentName(context, EhutechWidgetLargeProvider::class.java))
-            if (largeIds.isNotEmpty()) updateLarge(context, mgr, largeIds)
+            if (largeIds.isNotEmpty()) updateWidgets(context, mgr, largeIds, WidgetTier.LARGE)
         }
     }
 
@@ -67,8 +85,10 @@ object EhutechWidgetUpdater {
         val subject: String,
         val timeRoom: String,
         val countLabel: String,
-        val todayLines: String,
+        val todayLinesShort: String,
+        val todayLinesFull: String,
         val nextExamLine: String,
+        val mssv: String,
     )
 
     private fun buildSnapshot(context: Context): WidgetSnapshot {
@@ -78,10 +98,12 @@ object EhutechWidgetUpdater {
             return WidgetSnapshot(
                 badge = "eHutech Pro",
                 subject = "Chưa đăng nhập",
-                timeRoom = "Nhấn để đăng nhập tài khoản HUTECH",
+                timeRoom = "Nhấn để đăng nhập HUTECH",
                 countLabel = "",
-                todayLines = "Nhấn để đăng nhập tài khoản HUTECH",
+                todayLinesShort = "Nhấn để đăng nhập tài khoản HUTECH",
+                todayLinesFull = "Nhấn để đăng nhập tài khoản HUTECH",
                 nextExamLine = "",
+                mssv = "",
             )
         }
         val repo = HutechRepository(vault)
@@ -122,12 +144,12 @@ object EhutechWidgetUpdater {
         val timeRoom = nextSession?.let { "${it.startTime}–${it.endTime} • ${it.room}" } ?: "Nhấn để mở Thời khóa biểu"
         val countLabel = "${todaySessions.size} buổi hôm nay"
 
-        val todayLines = when {
-            todaySessions.isNotEmpty() -> todaySessions.take(4).joinToString("\n") { s ->
-                "• ${s.startTime}–${s.endTime} | ${s.subjectName} (${s.room})"
+        fun formatLines(maxItems: Int): String = when {
+            todaySessions.isNotEmpty() -> todaySessions.take(maxItems).joinToString("\n") { s ->
+                "• ${s.startTime}–${s.endTime} | ${s.room} • ${s.subjectName}"
             }
-            tomorrowSessions.isNotEmpty() -> "Ngày mai:\n" + tomorrowSessions.take(3).joinToString("\n") { s ->
-                "• ${s.startTime}–${s.endTime} | ${s.subjectName} (${s.room})"
+            tomorrowSessions.isNotEmpty() -> "Ngày mai:\n" + tomorrowSessions.take(maxItems).joinToString("\n") { s ->
+                "• ${s.startTime}–${s.endTime} | ${s.room} • ${s.subjectName}"
             }
             else -> "Hôm nay và ngày mai đều trống lịch học."
         }
@@ -137,11 +159,64 @@ object EhutechWidgetUpdater {
             .minByOrNull { it.daysUntil ?: Long.MAX_VALUE }
         val examLine = upcomingExam?.let { ex ->
             val d = ex.daysUntil ?: 0L
-            val whenStr = if (d == 0L) "Thi hôm nay" else "Còn ${d} ngày"
+            val whenStr = if (d == 0L) "Hôm nay" else "Còn ${d} ngày"
             "Thi: ${ex.subjectName} ($whenStr • ${ex.examDate})"
         }.orEmpty()
 
-        return WidgetSnapshot(badge, subject, timeRoom, countLabel, todayLines, examLine)
+        return WidgetSnapshot(
+            badge = badge,
+            subject = subject,
+            timeRoom = timeRoom,
+            countLabel = countLabel,
+            todayLinesShort = formatLines(4),
+            todayLinesFull = formatLines(7),
+            nextExamLine = examLine,
+            mssv = acc.username.trim(),
+        )
+    }
+
+    private fun getOrBuildQrBitmap(mssv: String): Bitmap? {
+        if (mssv.isBlank()) return null
+        if (cachedQrKey == mssv && cachedQrBitmap != null && !cachedQrBitmap!!.isRecycled) {
+            return cachedQrBitmap
+        }
+        val sizePx = 220
+        val bmp = runCatching {
+            val hints = mapOf(
+                EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
+                EncodeHintType.MARGIN to 1,
+                EncodeHintType.CHARACTER_SET to "UTF-8",
+            )
+            val matrix = MultiFormatWriter().encode(mssv, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
+            val pixels = IntArray(sizePx * sizePx)
+            for (y in 0 until sizePx) {
+                val offset = y * sizePx
+                for (x in 0 until sizePx) {
+                    pixels[offset + x] = if (matrix[x, y]) Color.BLACK else Color.WHITE
+                }
+            }
+            Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.RGB_565).apply {
+                setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+            }
+        }.getOrNull()
+        if (bmp != null) {
+            cachedQrKey = mssv
+            cachedQrBitmap = bmp
+        }
+        return bmp
+    }
+
+    private fun resolveTier(options: Bundle?, defaultTier: WidgetTier): Pair<WidgetTier, Boolean> {
+        val minW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+        val minH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+        if (minW <= 0 || minH <= 0) return defaultTier to false
+        val tier = when {
+            minW < 210 -> WidgetTier.SMALL
+            minH >= 165 -> WidgetTier.LARGE
+            else -> WidgetTier.MEDIUM
+        }
+        val isExtraTall = minH >= 240
+        return tier to isExtraTall
     }
 
     private fun actionPendingIntent(context: Context, action: String?, reqCode: Int): PendingIntent {
@@ -157,51 +232,84 @@ object EhutechWidgetUpdater {
         )
     }
 
-    fun updateSmall(context: Context, mgr: AppWidgetManager, ids: IntArray) {
+    fun updateWidgets(context: Context, mgr: AppWidgetManager, ids: IntArray, defaultTier: WidgetTier) {
         val snap = buildSnapshot(context)
+        val qrBitmap = getOrBuildQrBitmap(snap.mssv)
         ids.forEach { id ->
-            val rv = RemoteViews(context.packageName, R.layout.widget_ehutech_small).apply {
+            val options = runCatching { mgr.getAppWidgetOptions(id) }.getOrNull()
+            val (tier, extraTall) = resolveTier(options, defaultTier)
+            val rv = buildRemoteViews(context, snap, qrBitmap, tier, extraTall)
+            mgr.updateAppWidget(id, rv)
+        }
+    }
+
+    fun updateSingleWidget(
+        context: Context,
+        mgr: AppWidgetManager,
+        id: Int,
+        options: Bundle,
+        defaultTier: WidgetTier,
+    ) {
+        val snap = buildSnapshot(context)
+        val qrBitmap = getOrBuildQrBitmap(snap.mssv)
+        val (tier, extraTall) = resolveTier(options, defaultTier)
+        val rv = buildRemoteViews(context, snap, qrBitmap, tier, extraTall)
+        mgr.updateAppWidget(id, rv)
+    }
+
+    private fun buildRemoteViews(
+        context: Context,
+        snap: WidgetSnapshot,
+        qrBitmap: Bitmap?,
+        tier: WidgetTier,
+        extraTall: Boolean,
+    ): RemoteViews {
+        return when (tier) {
+            WidgetTier.SMALL -> RemoteViews(context.packageName, R.layout.widget_ehutech_small).apply {
                 setTextViewText(R.id.widget_badge, snap.badge)
                 setTextViewText(R.id.widget_subject, snap.subject)
                 setTextViewText(R.id.widget_time_room, snap.timeRoom)
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9001))
+                setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9003))
                 setOnClickPendingIntent(R.id.widget_btn_qr, actionPendingIntent(context, ACTION_OPEN_QR, 9002))
             }
-            mgr.updateAppWidget(id, rv)
-        }
-    }
 
-    fun updateMedium(context: Context, mgr: AppWidgetManager, ids: IntArray) {
-        val snap = buildSnapshot(context)
-        ids.forEach { id ->
-            val rv = RemoteViews(context.packageName, R.layout.widget_ehutech_medium).apply {
+            WidgetTier.MEDIUM -> RemoteViews(context.packageName, R.layout.widget_ehutech_medium).apply {
                 setTextViewText(R.id.widget_badge, snap.badge)
                 setTextViewText(R.id.widget_count, snap.countLabel)
                 setTextViewText(R.id.widget_subject, snap.subject)
                 setTextViewText(R.id.widget_time_room, snap.timeRoom)
+                if (qrBitmap != null) {
+                    setImageViewBitmap(R.id.widget_qr_image, qrBitmap)
+                    setTextViewText(R.id.widget_qr_mssv, snap.mssv)
+                } else {
+                    setImageViewResource(R.id.widget_qr_image, R.drawable.ic_widget_qr_placeholder)
+                    setTextViewText(R.id.widget_qr_mssv, "THẺ QR")
+                }
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9011))
-                setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_OPEN_ATTENDANCE, 9012))
-                setOnClickPendingIntent(R.id.widget_btn_qr, actionPendingIntent(context, ACTION_OPEN_QR, 9013))
+                setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9012))
+                setOnClickPendingIntent(R.id.widget_qr_container, actionPendingIntent(context, ACTION_OPEN_QR, 9013))
             }
-            mgr.updateAppWidget(id, rv)
-        }
-    }
 
-    fun updateLarge(context: Context, mgr: AppWidgetManager, ids: IntArray) {
-        val snap = buildSnapshot(context)
-        ids.forEach { id ->
-            val rv = RemoteViews(context.packageName, R.layout.widget_ehutech_large).apply {
+            WidgetTier.LARGE -> RemoteViews(context.packageName, R.layout.widget_ehutech_large).apply {
                 setTextViewText(R.id.widget_badge, snap.badge)
                 setTextViewText(R.id.widget_count, snap.countLabel)
-                setTextViewText(R.id.widget_lines, snap.todayLines)
+                setTextViewText(R.id.widget_lines, if (extraTall) snap.todayLinesFull else snap.todayLinesShort)
                 setTextViewText(R.id.widget_exam_line, snap.nextExamLine)
                 setViewVisibility(R.id.widget_exam_line, if (snap.nextExamLine.isNotBlank()) View.VISIBLE else View.GONE)
+                if (qrBitmap != null) {
+                    setImageViewBitmap(R.id.widget_qr_image, qrBitmap)
+                    setTextViewText(R.id.widget_qr_mssv, snap.mssv)
+                } else {
+                    setImageViewResource(R.id.widget_qr_image, R.drawable.ic_widget_qr_placeholder)
+                    setTextViewText(R.id.widget_qr_mssv, "THẺ QR")
+                }
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9021))
-                setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_OPEN_ATTENDANCE, 9022))
-                setOnClickPendingIntent(R.id.widget_btn_qr, actionPendingIntent(context, ACTION_OPEN_QR, 9023))
+                setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9022))
+                setOnClickPendingIntent(R.id.widget_qr_container, actionPendingIntent(context, ACTION_OPEN_QR, 9023))
+                setOnClickPendingIntent(R.id.widget_btn_qr, actionPendingIntent(context, ACTION_OPEN_QR, 9025))
                 setOnClickPendingIntent(R.id.widget_btn_tkb, actionPendingIntent(context, ACTION_OPEN_TKB, 9024))
             }
-            mgr.updateAppWidget(id, rv)
         }
     }
 }

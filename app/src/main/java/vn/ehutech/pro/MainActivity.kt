@@ -313,6 +313,12 @@ class MainActivity : ComponentActivity() {
         when (action) {
             vn.ehutech.pro.widget.EhutechWidgetUpdater.ACTION_OPEN_QR -> viewModel.openStudentIdDialog(true)
             vn.ehutech.pro.widget.EhutechWidgetUpdater.ACTION_OPEN_ATTENDANCE -> viewModel.openAttendanceSheet(true)
+            vn.ehutech.pro.widget.EhutechWidgetUpdater.ACTION_SCAN_QR_DIRECT -> {
+                if (viewModel.uiState.value.activeAccount != null) {
+                    viewModel.openAttendanceSheet(true)
+                    startAttendanceQrScan()
+                }
+            }
             vn.ehutech.pro.widget.EhutechWidgetUpdater.ACTION_OPEN_TKB -> viewModel.openSchedule(vn.ehutech.pro.ui.ScheduleSubTab.TIMETABLE)
         }
     }

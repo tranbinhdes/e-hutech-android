@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:description="@string/widget_large_desc"
     android:initialLayout="@layout/widget_ehutech_large"
+    android:previewLayout="@layout/widget_ehutech_large"
     android:minWidth="250dp"
     android:minHeight="180dp"
+    android:minResizeWidth="250dp"
+    android:minResizeHeight="150dp"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="4"
     android:targetCellHeight="3"
     android:updatePeriodMillis="1800000"
-    android:widgetCategory="home_screen" />
+    android:widgetCategory="home_screen"
+    tools:targetApi="s" />

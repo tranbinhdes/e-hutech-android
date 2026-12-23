@@ -203,31 +203,40 @@ fun InAppPortalScreen(
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
 
+                    fun triggerAutoLogin(view: WebView?, url: String?) {
+                        val host = runCatching { Uri.parse(url ?: "").host?.lowercase() }.getOrNull().orEmpty()
+                        if (
+                            username.isNotBlank() &&
+                            password.isNotBlank() &&
+                            (host == "sso.hutech.edu.vn" || host == "hutech.edu.vn" || host.endsWith(".hutech.edu.vn")) &&
+                            host !in autoLoginDoneHosts
+                        ) {
+                            view?.evaluateJavascript(buildSafeAutoLoginJs(username, password, isSso = host == "sso.hutech.edu.vn")) { res ->
+                                if (res == "\"SUBMITTED\"") {
+                                    autoLoginDoneHosts.add(host)
+                                }
+                            }
+                        }
+                    }
+
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                             return false
+                        }
+
+                        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+                            super.doUpdateVisitedHistory(view, url, isReload)
+                            if (!url.isNullOrBlank()) activeUrl = url
+                            triggerAutoLogin(view, url)
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             if (!url.isNullOrBlank()) activeUrl = url
                             CookieManager.getInstance().flush()
                             view?.evaluateJavascript(buildUnifiedThemeJs(darkTheme), null)
+                            triggerAutoLogin(view, url)
 
-                            // Tự động đăng nhập chung qua sso.hutech.edu.vn và các cổng *.hutech.edu.vn (hỗ trợ SPA tải chậm, tối đa 1 lần/host)
                             val host = runCatching { Uri.parse(url ?: "").host?.lowercase() }.getOrNull().orEmpty()
-                            if (
-                                username.isNotBlank() &&
-                                password.isNotBlank() &&
-                                (host == "sso.hutech.edu.vn" || host == "hutech.edu.vn" || host.endsWith(".hutech.edu.vn")) &&
-                                host !in autoLoginDoneHosts
-                            ) {
-                                view?.evaluateJavascript(buildSafeAutoLoginJs(username, password, isSso = host == "sso.hutech.edu.vn")) { res ->
-                                    if (res == "\"SUBMITTED\"" || res == "\"WATCHING\"") {
-                                        autoLoginDoneHosts.add(host)
-                                    }
-                                }
-                            }
-
                             // Tự động lưu tài liệu/bài giảng lý thuyết từ LMS & Thư viện (bỏ qua trang đăng nhập và bài kiểm tra)
                             if (host == "lms.hutech.edu.vn" || host == "lib.hutech.edu.vn") {
                                 view?.evaluateJavascript(buildAutoExtractTheoryJs()) { raw ->
@@ -291,9 +300,10 @@ private fun buildUnifiedThemeJs(darkTheme: Boolean): String {
             font-family: -apple-system, Roboto, 'Segoe UI', sans-serif !important;
             background-color: $bg !important;
         }
-        img, video, iframe, svg { max-width: 100% !important; height: auto !important; }
-        table { display: block !important; max-width: 100% !important; overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
-        button, .btn, input, select, textarea, .card { border-radius: 12px !important; }
+        img, video { max-width: 100% !important; height: auto !important; }
+        table { max-width: 100% !important; }
+        .table-responsive { overflow-x: auto !important; -webkit-overflow-scrolling: touch !important; }
+        button, .btn, input, select, textarea { border-radius: 10px !important; }
         .btn-primary { background-color: $primary !important; border-color: $primary !important; }
         $darkExtra
     """.trimIndent().replace("\n", " ").replace("'", "\\'")
@@ -328,13 +338,29 @@ private fun buildSafeAutoLoginJs(username: String, password: String, isSso: Bool
     val pJson = JSONObject.quote(password)
     return """
         (function() {
-            if (window.__ehutechAutoLoginRan) return 'ALREADY_RAN';
+            if (window.__ehutechAutoLoginDone) return 'SUBMITTED';
             var u = $uJson;
             var p = $pJson;
             var isSso = ${if (isSso) "true" else "false"};
 
             function hasCaptcha() {
                 return !!document.querySelector('iframe[src*="recaptcha"], iframe[src*="turnstile"], iframe[src*="hcaptcha"], .g-recaptcha, .h-captcha, [data-sitekey]');
+            }
+
+            function findUserInput(scope) {
+                var preferred = scope.querySelector(
+                    'input[name*="user" i], input[name*="mssv" i], input[name*="email" i], input[name*="account" i], input[formcontrolname*="user" i], input[formcontrolname*="email" i], input[formcontrolname*="account" i], input[id*="user" i], input[id*="username" i], input[type="email"], input[autocomplete="username"]'
+                );
+                if (preferred) return preferred;
+                var candidates = scope.querySelectorAll('input[type="text"], input:not([type])');
+                for (var i = 0; i < candidates.length; i++) {
+                    var el = candidates[i];
+                    var ph = (el.placeholder || '').toLowerCase();
+                    if (ph.indexOf('tìm') !== -1 || ph.indexOf('search') !== -1) continue;
+                    if (el.offsetParent === null) continue;
+                    return el;
+                }
+                return null;
             }
 
             function findSubmitButton(scope) {
@@ -350,32 +376,45 @@ private fun buildSafeAutoLoginJs(username: String, password: String, isSso: Bool
                 return null;
             }
 
+            function fill(el, val) {
+                try {
+                    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+                    el.focus();
+                    setter.call(el, val);
+                } catch (e) {
+                    el.value = val;
+                }
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+                el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+                el.dispatchEvent(new Event('blur', { bubbles: true }));
+            }
+
             function tryFillAndSubmit() {
+                if (window.__ehutechAutoLoginDone) return 'SUBMITTED';
                 if (hasCaptcha()) return 'HAS_CAPTCHA';
-                var passInput = document.querySelector('input[type="password"]');
-                if (!passInput) return 'NO_FORM';
+                var passInput = document.querySelector('input[type="password"]:not([disabled])');
+                if (!passInput || passInput.offsetParent === null) return 'NO_FORM';
 
                 var form = passInput.closest('form') || document;
-                var userInput = form.querySelector(
-                    'input[type="text"], input[type="email"], input[name*="user" i], input[name*="mssv" i], input[name*="email" i], input[name*="account" i], input[id*="user" i], input[id*="username" i], input:not([type="password"]):not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="submit"])'
-                );
+                var userInput = findUserInput(form) || findUserInput(document);
                 if (!userInput) return 'NO_USER';
 
-                var nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-                function fill(el, val) {
-                    el.focus();
-                    nativeSetter.call(el, val);
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
-                    el.dispatchEvent(new Event('blur', { bubbles: true }));
-                }
                 fill(userInput, u);
                 fill(passInput, p);
 
                 var btn = findSubmitButton(form) || findSubmitButton(document);
-                if (btn && !btn.disabled) {
-                    window.__ehutechAutoLoginRan = true;
-                    setTimeout(function() { btn.click(); }, 300);
+                if (btn) {
+                    window.__ehutechAutoLoginDone = true;
+                    setTimeout(function() {
+                        if (!btn.disabled && !btn.hasAttribute('disabled')) {
+                            btn.click();
+                        } else {
+                            setTimeout(function() {
+                                if (!btn.disabled && !btn.hasAttribute('disabled')) btn.click();
+                            }, 500);
+                        }
+                    }, 400);
                     return 'SUBMITTED';
                 }
                 return 'FILLED';
@@ -384,18 +423,19 @@ private fun buildSafeAutoLoginJs(username: String, password: String, isSso: Bool
             var first = tryFillAndSubmit();
             if (first === 'SUBMITTED' || first === 'HAS_CAPTCHA') return first;
 
-            if (isSso || first === 'NO_FORM') {
+            if (!window.__ehutechAutoLoginTimer) {
                 var tries = 0;
-                var timer = setInterval(function() {
+                var maxTries = isSso ? 30 : 12;
+                window.__ehutechAutoLoginTimer = setInterval(function() {
                     tries++;
                     var r = tryFillAndSubmit();
-                    if (r === 'SUBMITTED' || r === 'HAS_CAPTCHA' || tries >= 14) {
-                        clearInterval(timer);
+                    if (r === 'SUBMITTED' || r === 'HAS_CAPTCHA' || tries >= maxTries) {
+                        clearInterval(window.__ehutechAutoLoginTimer);
+                        window.__ehutechAutoLoginTimer = null;
                     }
-                }, 300);
-                return 'WATCHING';
+                }, 400);
             }
-            return first;
+            return 'WATCHING';
         })();
     """.trimIndent()
 }

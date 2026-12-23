@@ -168,7 +168,7 @@ class HutechPortalClient {
             QuickPortalLink("LMS E-Learning", "lms.hutech.edu.vn", "https://lms.hutech.edu.vn"),
             QuickPortalLink("Thư viện HUTECH", "lib.hutech.edu.vn", "https://lib.hutech.edu.vn"),
             QuickPortalLink("Cổng Sinh viên", "sinhvien.hutech.edu.vn", "https://sinhvien.hutech.edu.vn"),
-            QuickPortalLink("Đăng ký học phần", "dkhp.hutech.edu.vn", "https://dkhp.hutech.edu.vn"),
+            QuickPortalLink("Đăng ký học phần", "daotao.hutech.edu.vn", "https://daotao.hutech.edu.vn/course-registration/"),
             QuickPortalLink("Học vụ điện tử", "hocvudientu.hutech.edu.vn", "https://hocvudientu.hutech.edu.vn"),
             QuickPortalLink("Sinh viên 5 tốt", "phongctsv / sinh-vien-5-tot", "https://www.hutech.edu.vn/phongctsv/sinh-vien-5-tot"),
         )

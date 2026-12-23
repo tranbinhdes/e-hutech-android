@@ -84,6 +84,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val mssv = activeAcc?.username.orEmpty()
         val classCode = activeAcc?.classCode.orEmpty()
         val newlyDiscovered = mutableListOf<String>()
+        var sentCount = 0
 
         for (cat in categories) {
             val custom = if (cat == "faculty" && mssv.isNotBlank()) {
@@ -92,6 +93,7 @@ class ReminderReceiver : BroadcastReceiver() {
                 null
             }
             val items = client.fetchNotices(cat, forceRefresh = true, customSource = custom)
+                .filterNot { it.dateStr == "Trực tuyến" || it.title.startsWith("Mở trang thông báo chính thức:") }
             if (items.isEmpty()) continue
 
             // Lần đầu tiên: đánh dấu đã biết để không spam loạt tin cũ
@@ -103,14 +105,17 @@ class ReminderReceiver : BroadcastReceiver() {
             val fresh = items.firstOrNull { it.url !in seen }
             if (fresh != null) {
                 newlyDiscovered.add(fresh.url)
-                val ch = if (cat in setOf("daotao", "dkhp", "taichinh")) CHANNEL_DAILY else CHANNEL_OPTIONAL
-                showNotification(
-                    context = context,
-                    notifId = 3100 + cat.hashCode().and(0xFF),
-                    channelId = ch,
-                    title = "Thông báo mới • ${fresh.categoryName}",
-                    body = fresh.title,
-                )
+                if (sentCount < 2) {
+                    val ch = if (cat in setOf("daotao", "dkhp", "taichinh")) CHANNEL_DAILY else CHANNEL_OPTIONAL
+                    showNotification(
+                        context = context,
+                        notifId = 3100 + cat.hashCode().and(0xFF),
+                        channelId = ch,
+                        title = "Thông báo mới • ${fresh.categoryName}",
+                        body = fresh.title,
+                    )
+                    sentCount++
+                }
             }
         }
         if (newlyDiscovered.isNotEmpty()) {
@@ -211,7 +216,7 @@ object ReminderScheduler {
             val upcoming = sessions.mapNotNull { session ->
                 runCatching {
                     val d = LocalDate.parse(session.dateStr, dateFmt)
-                    val t = LocalTime.parse(session.startTime, timeFmt)
+                    val t = LocalTime.parse(session.startTime.take(5), timeFmt)
                     val trigger = LocalDateTime.of(d, t).minusMinutes(settings.minutesBefore.toLong())
                     if (trigger.isAfter(now)) session to trigger else null
                 }.getOrNull()
@@ -229,7 +234,7 @@ object ReminderScheduler {
             }
         }
 
-        // 2. Bản tin sáng 06:30 (liệt kê thẳng danh sách môn học thật của ngày đó!)
+        // 2. Bản tin sáng 06:00 (liệt kê thẳng danh sách môn học thật của ngày đó!)
         if (settings.dailyBriefEnabled) {
             var nextBrief = LocalDateTime.of(
                 LocalDate.now(),

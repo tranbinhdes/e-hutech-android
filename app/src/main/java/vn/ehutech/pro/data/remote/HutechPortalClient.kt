@@ -17,12 +17,6 @@ data class PortalSource(
     val pathFilter: String,
 )
 
-data class QuickPortalLink(
-    val title: String,
-    val subtitle: String,
-    val url: String,
-)
-
 /**
  * Thu thập thông báo công khai từ Web chính thức `www.hutech.edu.vn` (SSR HTML, không đăng nhập).
  * Kế thừa nguồn & cơ chế cache TTL 30 phút của `hutech_portal_service.py`.
@@ -75,22 +69,18 @@ class HutechPortalClient {
         }
 
     private fun parseAnchors(html: String, source: PortalSource): List<PortalNotice> {
-        val regex = Regex(
-            """<a\s+[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>""",
-            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
-        )
         val seen = HashSet<String>()
         val list = mutableListOf<PortalNotice>()
 
-        for (match in regex.findAll(html)) {
+        for (match in ANCHOR_REGEX.findAll(html)) {
             val rawHref = match.groupValues[1].trim()
             val rawText = match.groupValues[2]
-                .replace(Regex("<[^>]+>"), " ")
+                .replace(TAG_REGEX, " ")
                 .replace("&amp;", "&")
                 .replace("&quot;", "\"")
                 .replace("&#39;", "'")
                 .replace("&nbsp;", " ")
-                .replace(Regex("\\s+"), " ")
+                .replace(WS_REGEX, " ")
                 .trim()
 
             if (rawText.length < 18 || rawText.length > 220) continue
@@ -104,7 +94,7 @@ class HutechPortalClient {
             }
             if (!seen.add(fullUrl)) continue
 
-            val dateMatch = Regex("""(\d{2}/\d{2}/\d{4})""").find(rawText)
+            val dateMatch = DATE_REGEX.find(rawText)
             list.add(
                 PortalNotice(
                     categoryKey = source.key,
@@ -131,6 +121,13 @@ class HutechPortalClient {
 
     companion object {
         private const val CACHE_TTL_MS = 30 * 60 * 1000L
+        private val ANCHOR_REGEX = Regex(
+            """<a\s+[^>]*href=["']([^"']+)["'][^>]*>(.*?)</a>""",
+            setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+        )
+        private val TAG_REGEX = Regex("<[^>]+>")
+        private val WS_REGEX = Regex("\\s+")
+        private val DATE_REGEX = Regex("""(\d{2}/\d{2}/\d{4})""")
 
         val SOURCES = listOf(
             PortalSource("daotao", "Phòng Đào tạo", "https://www.hutech.edu.vn/daotao/thong-bao-moi", "/daotao/"),
@@ -174,14 +171,5 @@ class HutechPortalClient {
             }
             return PortalSource("faculty", name, "https://www.hutech.edu.vn/$slug", "/$slug/")
         }
-
-        val QUICK_LINKS = listOf(
-            QuickPortalLink("LMS E-Learning", "lms.hutech.edu.vn", "https://lms.hutech.edu.vn"),
-            QuickPortalLink("Thư viện HUTECH", "lib.hutech.edu.vn", "https://lib.hutech.edu.vn"),
-            QuickPortalLink("Cổng Sinh viên", "sinhvien.hutech.edu.vn", "https://sinhvien.hutech.edu.vn"),
-            QuickPortalLink("Đăng ký học phần", "daotao.hutech.edu.vn", "https://daotao.hutech.edu.vn/course-registration/"),
-            QuickPortalLink("Học vụ điện tử", "hocvudientu.hutech.edu.vn", "https://hocvudientu.hutech.edu.vn"),
-            QuickPortalLink("Sinh viên 5 tốt", "phongctsv / sinh-vien-5-tot", "https://www.hutech.edu.vn/phongctsv/sinh-vien-5-tot"),
-        )
     }
 }

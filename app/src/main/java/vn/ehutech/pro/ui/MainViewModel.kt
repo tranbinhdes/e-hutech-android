@@ -3,6 +3,7 @@ package vn.ehutech.pro.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import vn.ehutech.pro.data.local.CryptoVault
 import vn.ehutech.pro.data.local.ReminderScheduler
 import vn.ehutech.pro.data.model.ApiHealthMetrics
@@ -117,10 +119,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     init {
-        if (_uiState.value.activeAccount != null) {
-            refreshAllData(force = false)
+        val acc = _uiState.value.activeAccount
+        if (acc != null) {
+            // Nạp tức thì dữ liệu cache trên luồng nền (<30ms) trước khi đồng bộ mạng
+            viewModelScope.launch {
+                val (cachedTkb, cachedExams, cachedGrades) = withContext(Dispatchers.Default) {
+                    Triple(
+                        repo.loadCachedSchedule(acc),
+                        repo.loadCachedExams(acc),
+                        repo.loadCachedGrades(acc),
+                    )
+                }
+                if (_uiState.value.activeAccount?.username == acc.username &&
+                    (cachedTkb.isNotEmpty() || cachedExams.isNotEmpty() || cachedGrades.isNotEmpty())
+                ) {
+                    val activeCodes = cachedTkb.map { it.subjectCode.trim().uppercase() }.filter { it.isNotBlank() }.toSet()
+                    val gpa = if (cachedGrades.isNotEmpty()) AcademicAnalyzer.analyzeGrades(cachedGrades, activeCodes) else null
+                    _uiState.update {
+                        it.copy(
+                            schedule = it.schedule.ifEmpty { cachedTkb },
+                            exams = it.exams.ifEmpty { cachedExams },
+                            grades = it.grades.ifEmpty { cachedGrades },
+                            gpaAnalysis = it.gpaAnalysis ?: gpa,
+                        )
+                    }
+                }
+                refreshAllData(force = false)
+            }
         }
-        loadNotices("daotao", force = false)
         pingApi()
     }
 
@@ -132,6 +158,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(tab: MainTab) {
         _uiState.update { it.copy(selectedTab = tab) }
+        if (tab == MainTab.UTILITIES && _uiState.value.notices.isEmpty() && !_uiState.value.isLoadingNotices) {
+            loadNotices(_uiState.value.noticeCategory, force = false)
+        }
     }
 
     fun openSchedule(subTab: ScheduleSubTab) {

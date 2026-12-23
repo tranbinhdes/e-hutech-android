@@ -126,8 +126,10 @@ fun ScheduleScreen(
         }.sortedWith(compareBy({ it.dayOfWeek }, { it.startPeriod }))
     }
 
-    val groupedWeek = remember(weekSessions) {
-        weekSessions.groupBy { it.dayOfWeek to it.dateStr }
+    val groupedWeek = remember(weekSessions, creditsByCode, lecturerByCode) {
+        weekSessions
+            .map { enrichSession(it, creditsByCode, lecturerByCode) }
+            .groupBy { it.dayOfWeek to it.dateStr }
     }
 
     val semesterGroups = remember(state.schedule, creditsByCode, lecturerByCode) {
@@ -318,8 +320,10 @@ fun ScheduleScreen(
                                 }
                             }
 
-                            items(sessions) { s ->
-                                val enriched = enrichSession(s, creditsByCode, lecturerByCode)
+                            items(
+                                items = sessions,
+                                key = { s -> "${s.dateStr}_${s.subjectCode}_${s.group}_${s.startPeriod}_${s.room}" },
+                            ) { enriched ->
                                 ClassicTimetableCard(
                                     session = enriched,
                                     onClick = { selectedSession = enriched },
@@ -390,7 +394,10 @@ fun ScheduleScreen(
                         }
                     }
                 } else {
-                    items(state.exams) { exam ->
+                    items(
+                        items = state.exams,
+                        key = { e -> "${e.semesterKey}_${e.subjectCode}_${e.examDate}_${e.examTime}_${e.room}" },
+                    ) { exam ->
                         val badgeColor = when {
                             exam.daysUntil == null -> MaterialTheme.colorScheme.primary
                             exam.daysUntil < 0 -> MaterialTheme.colorScheme.onSurfaceVariant

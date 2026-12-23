@@ -45,8 +45,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.FilterQuality
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -281,10 +286,11 @@ private fun NavTabItem(
  * - Tab `Thẻ`: giả lập bố cục phôi thẻ sinh viên HUTECH ngang gọn gàng kèm mã QR góc phải.
  * - Tự động tăng độ sáng màn hình lên tối đa khi mở và trả về mức cũ khi đóng.
  */
+private val qrBitmapCache = ConcurrentHashMap<String, Bitmap>()
+
 @Composable
 fun StudentIdCardDialog(
     account: SavedAccount,
-    gpa4: Double?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -306,7 +312,17 @@ fun StudentIdCardDialog(
     }
 
     var selectedTab by remember { mutableStateOf(0) } // 0 = QR, 1 = Thẻ
-    val qrBitmap = remember(account.username) { generateRealQrBitmap(account.username, 512) }
+    val qrBitmap by produceState(initialValue = qrBitmapCache[account.username], key1 = account.username) {
+        if (value == null) {
+            val generated = withContext(Dispatchers.Default) {
+                generateRealQrBitmap(account.username, 256)
+            }
+            if (generated != null) {
+                qrBitmapCache[account.username] = generated
+                value = generated
+            }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -379,11 +395,13 @@ fun StudentIdCardDialog(
                                 .padding(vertical = 24.dp, horizontal = 16.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            if (qrBitmap != null) {
+                            val bmp = qrBitmap
+                            if (bmp != null) {
                                 Image(
-                                    bitmap = qrBitmap.asImageBitmap(),
+                                    bitmap = bmp.asImageBitmap(),
                                     contentDescription = "Thẻ sinh viên ${account.username}",
                                     contentScale = ContentScale.Fit,
+                                    filterQuality = FilterQuality.None,
                                     modifier = Modifier.size(224.dp),
                                 )
                             }
@@ -570,6 +588,7 @@ private fun SimulatedStudentIdCard(
                                 bitmap = qrBitmap.asImageBitmap(),
                                 contentDescription = "QR ${account.username}",
                                 contentScale = ContentScale.Fit,
+                                filterQuality = FilterQuality.None,
                                 modifier = Modifier
                                     .size(56.dp)
                                     .padding(3.dp),

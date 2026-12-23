@@ -170,7 +170,6 @@ class MainActivity : ComponentActivity() {
                         state.activeAccount?.let { acc ->
                             StudentIdCardDialog(
                                 account = acc,
-                                gpa4 = state.gpaAnalysis?.cumulativeGpa4,
                                 onDismiss = { viewModel.openStudentIdDialog(false) },
                             )
                         }
@@ -282,7 +281,6 @@ class MainActivity : ComponentActivity() {
                         state.activeAccount?.let { acc ->
                             StudentIdCardDialog(
                                 account = acc,
-                                gpa4 = state.gpaAnalysis?.cumulativeGpa4,
                                 onDismiss = { viewModel.openStudentIdDialog(false) },
                             )
                         }

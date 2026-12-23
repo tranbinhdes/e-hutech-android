@@ -102,6 +102,8 @@ private val PORTAL_TABS = listOf(
     PortalTab("SSO", "https://sso.hutech.edu.vn/", "sso.hutech.edu.vn"),
 )
 
+private val STUDY_CONTENT_REGEX = Regex("(course|book|doc|chapter|lesson|module|resource|page|lecture|tailieu|bai-giang)")
+
 private val ALLOWED_EXTERNAL_SCHEMES = setOf("tel", "mailto", "sms", "geo")
 private val AUTO_LOGIN_HOSTS = setOf(
     "sso.hutech.edu.vn",
@@ -152,9 +154,7 @@ fun InAppPortalScreen(
     val mobileUa = remember { runCatching { WebSettings.getDefaultUserAgent(context) }.getOrDefault(desktopUa) }
 
     var activeUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
-    var pageTitle by remember { mutableStateOf("Cổng HUTECH") }
     var progress by remember { mutableIntStateOf(0) }
-    var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var useDesktopMode by remember { mutableStateOf(true) }
     var forceDarkCss by remember { mutableStateOf(false) }
@@ -181,7 +181,6 @@ fun InAppPortalScreen(
 
     val activeUri = remember(activeUrl) { runCatching { Uri.parse(activeUrl) }.getOrNull() }
     val activeHost = activeUri?.host?.lowercase().orEmpty()
-    val isHttps = activeUri?.scheme.equals("https", ignoreCase = true)
     val tabListState = rememberLazyListState()
 
     LaunchedEffect(activeHost) {
@@ -497,14 +496,12 @@ fun InAppPortalScreen(
                                 super.onPageStarted(view, url, favicon)
                                 loadError = null
                                 if (!url.isNullOrBlank()) activeUrl = url
-                                canGoBack = view?.canGoBack() == true
                                 canGoForward = view?.canGoForward() == true
                             }
 
                             override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
                                 super.doUpdateVisitedHistory(view, url, isReload)
                                 if (!url.isNullOrBlank()) activeUrl = url
-                                canGoBack = view?.canGoBack() == true
                                 canGoForward = view?.canGoForward() == true
                                 triggerSafeAutoLogin(view, url)
                             }
@@ -534,9 +531,7 @@ fun InAppPortalScreen(
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 if (!url.isNullOrBlank()) activeUrl = url
-                                canGoBack = view?.canGoBack() == true
                                 canGoForward = view?.canGoForward() == true
-                                view?.title?.takeIf { it.isNotBlank() }?.let { pageTitle = it }
                                 CookieManager.getInstance().flush()
                                 view?.evaluateJavascript(buildUnifiedThemeJs(forceDarkCss), null)
                                 triggerSafeAutoLogin(view, url)
@@ -545,7 +540,7 @@ fun InAppPortalScreen(
                                 val host = uri?.host?.lowercase().orEmpty()
                                 val path = uri?.path?.lowercase().orEmpty()
                                 val cleanUrl = url.orEmpty()
-                                val looksLikeStudyContent = Regex("(course|book|doc|chapter|lesson|module|resource|page|lecture|tailieu|bai-giang)").containsMatchIn(path)
+                                val looksLikeStudyContent = STUDY_CONTENT_REGEX.containsMatchIn(path)
                                 if ((host == "lms.hutech.edu.vn" || host == "lib.hutech.edu.vn") && looksLikeStudyContent && cleanUrl !in extractedUrls) {
                                     view?.evaluateJavascript(buildAutoExtractTheoryJs()) { raw ->
                                         if (!raw.isNullOrBlank() && raw != "null") {
@@ -570,10 +565,6 @@ fun InAppPortalScreen(
                         webChromeClient = object : WebChromeClient() {
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 progress = newProgress
-                            }
-
-                            override fun onReceivedTitle(view: WebView?, title: String?) {
-                                if (!title.isNullOrBlank()) pageTitle = title
                             }
 
                             override fun onShowFileChooser(

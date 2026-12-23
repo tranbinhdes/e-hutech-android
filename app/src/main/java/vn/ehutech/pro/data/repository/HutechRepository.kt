@@ -87,14 +87,8 @@ class HutechRepository(
         }
     }
 
-    fun loginDemo(): SavedAccount {
-        val demo = DemoDataProvider.demoAccount()
-        vault.saveAccount(demo, setActive = true)
-        return demo
-    }
-
     private suspend fun refreshToken(account: SavedAccount, failedToken: String): String? = reauthMutex.withLock {
-        if (account.isDemo || account.password.isBlank()) return@withLock null
+        if (account.password.isBlank()) return@withLock null
         val latest = currentToken(account)
         if (latest.isNotBlank() && latest != failedToken) return@withLock latest
         val resp = apiClient.login(account.username, account.password, account.deviceUuid)
@@ -119,9 +113,12 @@ class HutechRepository(
         return parseExams(raw)
     }
 
-    suspend fun fetchSchedule(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<ScheduleSession>> {
-        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoSchedule())
+    fun loadCachedGrades(account: SavedAccount): List<SemesterGrades> {
+        val raw = vault.getCachedJson("grades_${account.username}", Long.MAX_VALUE) ?: return emptyList()
+        return parseGrades(raw)
+    }
 
+    suspend fun fetchSchedule(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<ScheduleSession>> {
         val cacheKey = "tkb_${account.username}"
         if (!forceRefresh) {
             vault.getCachedJson(cacheKey, CACHE_TKB_MS)?.let { cached ->
@@ -152,8 +149,6 @@ class HutechRepository(
     }
 
     suspend fun fetchExams(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<ExamItem>> {
-        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoExams())
-
         val cacheKey = "exams_${account.username}"
         if (!forceRefresh) {
             vault.getCachedJson(cacheKey, CACHE_LONG_MS)?.let { cached ->
@@ -182,8 +177,6 @@ class HutechRepository(
     }
 
     suspend fun fetchGrades(account: SavedAccount, forceRefresh: Boolean = false): RepoResult<List<SemesterGrades>> {
-        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoGrades())
-
         val cacheKey = "grades_${account.username}"
         if (!forceRefresh) {
             vault.getCachedJson(cacheKey, CACHE_LONG_MS)?.let { cached ->
@@ -212,7 +205,6 @@ class HutechRepository(
     }
 
     suspend fun fetchSemesters(account: SavedAccount): RepoResult<List<SemesterOption>> {
-        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoSemesters())
         val tok = currentToken(account)
         val resp = apiClient.getSemesters(tok) { refreshToken(account, tok) }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
@@ -220,7 +212,6 @@ class HutechRepository(
     }
 
     suspend fun fetchCourseSections(account: SavedAccount, semesterCode: String): RepoResult<List<CourseSection>> {
-        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoCourseSections())
         val tok = currentToken(account)
         val resp = apiClient.searchCourseSections(tok, listOf(semesterCode)) { refreshToken(account, tok) }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
@@ -228,7 +219,6 @@ class HutechRepository(
     }
 
     suspend fun fetchCourseAttendance(account: SavedAccount, keyCheck: String): RepoResult<List<AttendanceLogItem>> {
-        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoAttendanceLogs())
         val tok = currentToken(account)
         val resp = apiClient.getCourseAttendance(tok, keyCheck) { refreshToken(account, tok) }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
@@ -236,7 +226,6 @@ class HutechRepository(
     }
 
     suspend fun fetchCourseStudents(account: SavedAccount, keyCheck: String): RepoResult<List<ClassStudent>> {
-        if (account.isDemo) return RepoResult.Success(DemoDataProvider.demoClassStudents())
         val tok = currentToken(account)
         val resp = apiClient.getCourseStudents(tok, keyCheck) { refreshToken(account, tok) }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
@@ -247,7 +236,7 @@ class HutechRepository(
      * Lấy mã lớp thật (vd: 25DTHJA1 -> VJIT) từ danh sách lớp học phần và cập nhật chuẩn Khoa/Viện cho tài khoản.
      */
     suspend fun enrichAccountFromClassRoster(account: SavedAccount, sections: List<CourseSection>): SavedAccount {
-        if (account.isDemo || sections.isEmpty()) return account
+        if (sections.isEmpty()) return account
         val firstKey = sections.firstOrNull { it.keyCheck.isNotBlank() }?.keyCheck ?: return account
         val stuRes = fetchCourseStudents(account, firstKey)
         if (stuRes !is RepoResult.Success) return account
@@ -270,9 +259,6 @@ class HutechRepository(
     suspend fun submitAttendance(account: SavedAccount, code: String, campus: CampusLocation): RepoResult<String> {
         val cleanCode = AcademicAnalyzer.extractAttendanceCode(code)
             ?: return RepoResult.Error("Mã điểm danh phải gồm đúng 4 chữ số.")
-        if (account.isDemo) {
-            return RepoResult.Success("Điểm danh mẫu thành công mã $cleanCode tại ${campus.shortName}!")
-        }
         val tok = currentToken(account)
         val resp = apiClient.submitAttendance(tok, cleanCode, account.deviceUuid, campus) {
             refreshToken(account, tok)

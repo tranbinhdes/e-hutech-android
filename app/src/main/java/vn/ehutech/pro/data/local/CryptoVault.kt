@@ -23,6 +23,7 @@ class CryptoVault(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val vaultLock = Any()
+    @Volatile private var cachedAccounts: List<SavedAccount>? = null
 
     private fun getOrCreateSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -78,33 +79,39 @@ class CryptoVault(context: Context) {
     }
 
     fun getAccounts(): List<SavedAccount> {
-        val raw = prefs.getString(KEY_ACCOUNTS, null) ?: return emptyList()
-        val decoded = decrypt(raw)
-        if (decoded.isBlank()) return emptyList()
-        return runCatching {
-            val arr = JSONArray(decoded)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    add(
-                        SavedAccount(
-                            username = o.optString("username"),
-                            password = o.optString("password"),
-                            deviceUuid = o.optString("deviceUuid"),
-                            token = o.optString("token"),
-                            fullName = o.optString("fullName"),
-                            email = o.optString("email"),
-                            phone = o.optString("phone"),
-                            classCode = o.optString("classCode"),
-                            faculty = o.optString("faculty"),
-                            major = o.optString("major"),
-                            cohort = o.optString("cohort"),
-                            isDemo = o.optBoolean("isDemo", false),
-                        ),
-                    )
+        cachedAccounts?.let { return it }
+        synchronized(vaultLock) {
+            cachedAccounts?.let { return it }
+            val raw = prefs.getString(KEY_ACCOUNTS, null) ?: return emptyList<SavedAccount>().also { cachedAccounts = it }
+            val decoded = decrypt(raw)
+            if (decoded.isBlank()) return emptyList<SavedAccount>().also { cachedAccounts = it }
+            val parsed = runCatching {
+                val arr = JSONArray(decoded)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        add(
+                            SavedAccount(
+                                username = o.optString("username"),
+                                password = o.optString("password"),
+                                deviceUuid = o.optString("deviceUuid"),
+                                token = o.optString("token"),
+                                fullName = o.optString("fullName"),
+                                email = o.optString("email"),
+                                phone = o.optString("phone"),
+                                classCode = o.optString("classCode"),
+                                faculty = o.optString("faculty"),
+                                major = o.optString("major"),
+                                cohort = o.optString("cohort"),
+                                isDemo = o.optBoolean("isDemo", false),
+                            ),
+                        )
+                    }
                 }
-            }
-        }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList())
+            cachedAccounts = parsed
+            return parsed
+        }
     }
 
     fun saveAccount(account: SavedAccount, setActive: Boolean = true) = synchronized(vaultLock) {
@@ -331,6 +338,7 @@ class CryptoVault(context: Context) {
                     .put("isDemo", a.isDemo),
             )
         }
+        cachedAccounts = accounts
         prefs.edit().putString(KEY_ACCOUNTS, encrypt(arr.toString())).apply()
     }
 

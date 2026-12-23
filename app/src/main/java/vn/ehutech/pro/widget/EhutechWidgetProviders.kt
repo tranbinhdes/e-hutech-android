@@ -299,9 +299,8 @@ object EhutechWidgetUpdater {
 
             WidgetTier.MEDIUM -> RemoteViews(context.packageName, R.layout.widget_ehutech_medium).apply {
                 setTextViewText(R.id.widget_badge, snap.badge)
-                setTextViewText(R.id.widget_count, snap.countShort)
                 setTextViewText(R.id.widget_subject, snap.subject)
-                setTextViewText(R.id.widget_time_room, snap.timeRoomCompact)
+                setTextViewText(R.id.widget_time_room, snap.timeRoom)
                 if (qrBitmap != null) {
                     setImageViewBitmap(R.id.widget_qr_image, qrBitmap)
                 } else {
@@ -309,7 +308,6 @@ object EhutechWidgetUpdater {
                 }
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9011))
                 setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9012))
-                setOnClickPendingIntent(R.id.widget_btn_manual, actionPendingIntent(context, ACTION_OPEN_ATTENDANCE, 9014))
                 setOnClickPendingIntent(R.id.widget_qr_container, actionPendingIntent(context, ACTION_OPEN_QR, 9013))
             }
 
@@ -331,7 +329,6 @@ object EhutechWidgetUpdater {
                 }
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9021))
                 setOnClickPendingIntent(R.id.widget_btn_attendance, actionPendingIntent(context, ACTION_SCAN_QR_DIRECT, 9022))
-                setOnClickPendingIntent(R.id.widget_btn_manual, actionPendingIntent(context, ACTION_OPEN_ATTENDANCE, 9026))
                 setOnClickPendingIntent(R.id.widget_qr_container, actionPendingIntent(context, ACTION_OPEN_QR, 9023))
                 setOnClickPendingIntent(R.id.widget_btn_qr, actionPendingIntent(context, ACTION_OPEN_QR, 9025))
                 setOnClickPendingIntent(R.id.widget_btn_tkb, actionPendingIntent(context, ACTION_OPEN_TKB, 9024))

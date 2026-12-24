@@ -1,15 +1,62 @@
-# eHutech Pro (Android)
+<p align="center">
+  <img src="app/src/main/res/drawable-nodpi/hutech_logo_crest.png" alt="Biểu trưng HUTECH" width="96" />
+</p>
 
-Ứng dụng Android native (Jetpack Compose + Material 3) cho sinh viên HUTECH, kế thừa toàn bộ tính năng nâng cấp từ `e-hutech-v2`.
+<h1 align="center">eHutech Pro 1.0</h1>
 
-## Tính năng chính
-- **Trang chủ Bento**: đếm ngược tiết học kế tiếp, GPA tích lũy, lịch thi 14 ngày và lưới 8 tiện ích 1 chạm.
-- **QR Thẻ Sinh Viên chuẩn ISO**: mã hóa đúng MSSV bằng `ZXing Core`, tự đẩy độ sáng 100% để quét cổng Thư viện HUTECH.
-- **Thời khóa biểu & Lịch thi**: xem theo tuần, xuất lịch `.ics`.
-- **GPA & Bảng điểm**: phân tích hệ 4/10, máy tính What-If, gợi ý môn học cải thiện (ROI), xuất bảng điểm `.csv` mở chuẩn Excel.
-- **Học phần & Điểm danh**: chọn 5 cơ sở GPS, nhập mã 4 số / dán QR, xem lịch sử điểm danh và danh sách lớp.
-- **Thông báo tùy chọn 2 tầng**: ưu tiên hằng ngày mặc định bật (nhắc giờ học 15/30/60p, bản tin sáng 06:00, nhắc lịch thi, tin Đào tạo/ĐKHP/Học phí) và các kênh phụ mặc định tắt (Khoa/Viện, CTSV, SV5T, Tốt nghiệp).
-- **Bảo mật & Cập nhật**: mã hóa AES-256-GCM bằng Android Keystore, Auto Re-Auth, Circuit Breaker, và kiểm tra cập nhật trực tiếp qua GitHub Releases.
+<p align="center">
+  <strong>Tri thức - Đạo đức - Sáng tạo</strong><br />
+  Ứng dụng Android tiện ích cá nhân (không chính thức) hỗ trợ sinh viên HUTECH tra cứu lịch học, điểm số, điểm danh và thẻ sinh viên gọn nhẹ.
+</p>
 
-## Tải bản cài đặt
-Tải tệp `.apk` mới nhất tại mục [Releases](https://github.com/tranbinhdes/e-hutech-android/releases).
+<p align="center">
+  <a href="https://github.com/tranbinhdes/e-hutech-android/releases/tag/v1.0">Tải APK v1.0 (build 277)</a> ·
+  <a href="docs/index.html">Trang giới thiệu</a> ·
+  <a href="LICENSE">Giấy phép MIT</a> ·
+  <a href="NOTICE">Ghi nhận bên thứ ba</a> ·
+  <a href="APACHE-2.0.txt">Apache 2.0 (Bên thứ ba)</a>
+</p>
+
+<p align="center">
+  <img src="docs/assets/ehutech-pro-1.0-showcase.png" alt="Tổng quan giao diện eHutech Pro 1.0: 3 ảnh chụp thực tế từ bản 1.0-brandqa (Đăng nhập font 100%, Trang chủ Bento dữ liệu giả lập, và Giới thiệu & Giấy phép ngoại tuyến)" width="100%" />
+</p>
+
+---
+
+## Giao diện & Biểu tượng thích ứng
+- **Ảnh chụp thật từ bản `1.0-brandqa` (`versionCode 277`)**: [Đăng nhập chuẩn font 100%](docs/assets/ehutech-pro-1.0-login-light.png) · [Trợ năng chữ lớn font 200%](docs/assets/ehutech-pro-1.0-login-font200.png) *(không chứa tài khoản thật, mật khẩu hay dữ liệu cá nhân)*.
+- **Hai khung giữa và phải trên bảng tổng quan**: ảnh chụp thật từ cùng Composable `HomeScreen` và `UtilitiesScreen` (qua màn hình xem trước debug-only offline) bằng **dữ liệu giả lập** (`Nguyễn Văn A (Demo)`, `MSSV: 2400000000`).
+- **Minh họa mô phỏng mặt nạ biểu tượng thích ứng Android (`66/108` safe-zone, 0 pixel bị cắt — dựng mô phỏng từ `ic_launcher_foreground.png`, không phải ảnh chụp launcher thực tế)**:
+
+<p align="center">
+  <img src="docs/assets/ehutech-pro-1.0-adaptive-icon.png" alt="Minh họa mô phỏng biểu tượng thích ứng eHutech Pro 1.0 trên 3 mặt nạ Android: Tròn, Squircle và Bo góc với 0 pixel bị cắt" width="680" />
+</p>
+
+---
+
+## Tuyên bố độc lập & Miễn trừ trách nhiệm
+- **Không chính thức**: `eHutech Pro` là ứng dụng tiện ích cá nhân do **Hira Takahashi** phát triển (`© 2026 Hira Takahashi`), **không liên kết, không đại diện và không được bảo trợ** bởi Trường Đại học Công nghệ TP.HCM (HUTECH).
+- **Nguồn chính thức**: Cổng thông tin chính thức của HUTECH là nguồn có giá trị pháp lý cuối cùng đối với thời khóa biểu, điểm số, học phí và thông báo. Dữ liệu hiển thị trong ứng dụng có thể trễ, sai lệch hoặc tạm gián đoạn; phần mềm được cung cấp theo nguyên trạng (*as-is*), không bảo đảm. Người dùng tự đối chiếu nguồn chính thức và tự chịu trách nhiệm trong phạm vi pháp luật hiện hành.
+- **Quyền sở hữu biểu trưng**: Tên gọi `"HUTECH"`, biểu trưng và khẩu hiệu `"Tri thức - Đạo đức - Sáng tạo"` thuộc quyền sở hữu riêng của Trường Đại học Công nghệ TP.HCM (HUTECH), **không thuộc phạm vi giấy phép MIT**.
+
+## Tính năng hiện có
+- **Trang chủ Light gọn nhẹ (bo góc `4–8dp`)**: đếm ngược tiết học kế tiếp, lịch thi 14 ngày, GPA tích lũy và lối tắt 1 chạm tới các cổng HUTECH.
+- **Thẻ Sinh viên & QR chuẩn ISO**: tạo mã QR MSSV ngoại tuyến bằng `ZXing Core`, tự tăng độ sáng màn hình khi quét cổng Thư viện.
+- **Thời khóa biểu & Lịch thi**: xem theo tuần/học kỳ, xuất lịch `.ics`.
+- **GPA & Bảng điểm**: tính điểm hệ 4/10, mô phỏng What-If, xuất bảng điểm `.csv`.
+- **Điểm danh & Học phần**: quét QR hoặc nhập mã 4 số, chọn cơ sở, xem lịch sử điểm danh và danh sách lớp.
+- **Tiện ích & Thông báo tùy chọn**: nhắc lịch học/thi, bản tin sáng, quản lý minh chứng SV5T cục bộ, mục **Giới thiệu, Giấy phép & Quyền riêng tư** đọc toàn văn MIT và ghi nhận bên thứ ba ngoại tuyến.
+
+## Quyền riêng tư & Xử lý dữ liệu (theo mã nguồn thực tế)
+- **Hồ sơ tài khoản (`accounts_enc`)**: Lần ghi hồ sơ mới bắt buộc mã hóa bằng **Android Keystore / AES-256-GCM** (*fail-closed*, không ghi Base64 fallback); dữ liệu Base64 cũ (nếu có) chỉ được nâng cấp khi mã hóa và ghi thành công, nếu thất bại bản cũ vẫn được giữ và khóa thao tác ghi để tránh mất dữ liệu.
+- **Tên tài khoản đang dùng & cache cục bộ**: tên tài khoản đang dùng (`active_username`), cache thời khóa biểu/lịch thi/điểm số (`cache_data_*`), ghi chú học tập và minh chứng SV5T lưu riêng trong bộ nhớ ứng dụng, không được mã hóa riêng.
+- **Kết nối mạng**: ứng dụng kết nối trực tiếp tới các cổng/API HUTECH khi bạn sử dụng, tự động kiểm tra thông báo công khai từ cổng HUTECH ở nền qua `ReminderReceiver` **nếu bạn bật tùy chọn thông báo tin mới**, và kết nối GitHub Releases khi bạn chủ động kiểm tra cập nhật (xác minh đúng gói `vn.ehutech.pro`, chứng chỉ ký và `versionCode` tăng nghiêm ngặt trước khi mở trình cài đặt); **không có máy chủ trung gian hay telemetry bên thứ ba**.
+
+## Cài đặt & Nâng cấp từ v2.7.x lên v1.0
+1. Tải tệp `eHutech-Pro-v1.0.apk` từ mục [GitHub Releases](https://github.com/tranbinhdes/e-hutech-android/releases/tag/v1.0).
+2. Cài trực tiếp đè lên bản cũ (cùng `applicationId = vn.ehutech.pro`, cùng chứng chỉ ký và `versionCode = 277 > 276` nên giữ nguyên dữ liệu cục bộ).
+3. *Lưu ý nâng cấp*: Các bản `v2.7.6` cũ so sánh theo chuỗi phiên bản (`1.0 < 2.7.6`) nên sẽ không tự báo cập nhật lên `v1.0`; hãy tải và cài thủ công 1 lần từ trang Releases. Từ `v1.0 (build 277)` trở đi, trình kiểm tra cập nhật ưu tiên so sánh theo `versionCode` tăng đơn điệu.
+
+## Bản quyền & Giấy phép
+- Mã nguồn phần mềm `eHutech Pro`: **MIT License** (`SPDX: MIT`), `Copyright (c) 2026 Hira Takahashi` — xem toàn văn tại [LICENSE](LICENSE).
+- Thư viện bên thứ ba (`AndroidX`, `Jetpack Compose`, `Material 3`, `Kotlin/Coroutines`, `ZXing Core 3.5.3` — Apache-2.0) và quyền sở hữu trí tuệ của HUTECH: xem chi tiết tại [NOTICE](NOTICE) và toàn văn giấy phép Apache 2.0 tại [APACHE-2.0.txt](APACHE-2.0.txt) (cả 3 tài liệu đều được nhúng ngoại tuyến trong APK).

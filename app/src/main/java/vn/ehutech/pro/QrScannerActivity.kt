@@ -113,7 +113,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             setPadding((14 * dp).toInt(), (7 * dp).toInt(), (14 * dp).toInt(), (7 * dp).toInt())
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#73000000"))
-                cornerRadius = 999 * dp
+                cornerRadius = 6 * dp
             }
         }
         topBar.addView(titleView, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
@@ -132,7 +132,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             background = GradientDrawable().apply {
                 setColor(Color.TRANSPARENT)
                 setStroke((2.5f * dp).toInt(), Color.parseColor("#60A5FA"))
-                cornerRadius = 24 * dp
+                cornerRadius = 8 * dp
             }
         }
         centerCol.addView(reticle, LinearLayout.LayoutParams(boxPx, boxPx))
@@ -145,7 +145,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             setPadding((12 * dp).toInt(), (5 * dp).toInt(), (12 * dp).toInt(), (5 * dp).toInt())
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#66000000"))
-                cornerRadius = 999 * dp
+                cornerRadius = 6 * dp
             }
         }
         centerCol.addView(
@@ -172,7 +172,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             setPadding((10 * dp).toInt(), (3 * dp).toInt(), (10 * dp).toInt(), (3 * dp).toInt())
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#8C000000"))
-                cornerRadius = 999 * dp
+                cornerRadius = 4 * dp
             }
         }
         bottomCol.addView(
@@ -187,7 +187,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#990B1120"))
                 setStroke((1 * dp).toInt(), Color.parseColor("#29FFFFFF"))
-                cornerRadius = 999 * dp
+                cornerRadius = 8 * dp
             }
         }
         zoomButtons.clear()
@@ -225,7 +225,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             setPadding((24 * dp).toInt(), (12 * dp).toInt(), (24 * dp).toInt(), (12 * dp).toInt())
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#F5FFFFFF"))
-                cornerRadius = 999 * dp
+                cornerRadius = 6 * dp
             }
             setOnClickListener {
                 setResult(Activity.RESULT_OK, Intent().putExtra(EXTRA_MANUAL_ENTRY, true))
@@ -253,7 +253,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
+                cornerRadius = 6 * dp
                 setColor(Color.parseColor("#800B1120"))
                 setStroke((1 * dp).toInt(), Color.parseColor("#33FFFFFF"))
             }
@@ -267,7 +267,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
             btn.background = if (active) {
                 GradientDrawable().apply {
                     setColor(Color.WHITE)
-                    cornerRadius = 999 * dp
+                    cornerRadius = 6 * dp
                 }
             } else {
                 null
@@ -278,7 +278,7 @@ class QrScannerActivity : ComponentActivity(), SurfaceHolder.Callback, Camera.Pr
     private fun refreshTorchStyle(dp: Float) {
         torchBtn.setTextColor(if (torchOn) Color.parseColor("#0B1D47") else Color.WHITE)
         torchBtn.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
+            cornerRadius = 6 * dp
             setColor(if (torchOn) Color.parseColor("#FACC15") else Color.parseColor("#800B1120"))
             setStroke((1 * dp).toInt(), Color.parseColor(if (torchOn) "#FDE047" else "#33FFFFFF"))
         }

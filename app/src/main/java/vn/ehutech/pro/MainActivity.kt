@@ -348,6 +348,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun installApkFile(apkFile: File) {
+        val verify = vn.ehutech.pro.data.remote.ApkUpdateVerifier.verifyDownloadedApk(this, apkFile)
+        if (verify.isFailure) {
+            runCatching { apkFile.delete() }
+            val reason = verify.exceptionOrNull()?.message ?: "Tệp APK không hợp lệ."
+            Toast.makeText(this, "Từ chối cài đặt: $reason", Toast.LENGTH_LONG).show()
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
             pendingInstallApk = apkFile
             Toast.makeText(this, "Vui lòng cấp quyền cài đặt ứng dụng cho eHutech Pro.", Toast.LENGTH_LONG).show()
@@ -365,6 +372,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchApkInstaller(apkFile: File) {
+        val verify = vn.ehutech.pro.data.remote.ApkUpdateVerifier.verifyDownloadedApk(this, apkFile)
+        if (verify.isFailure) {
+            runCatching { apkFile.delete() }
+            val reason = verify.exceptionOrNull()?.message ?: "Tệp APK không hợp lệ."
+            Toast.makeText(this, "Từ chối cài đặt: $reason", Toast.LENGTH_LONG).show()
+            return
+        }
         runCatching {
             val uri = FileProvider.getUriForFile(this, "${packageName}.fileprovider", apkFile)
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -434,7 +448,7 @@ private fun AddAccountDialog(
                     onValueChange = { username = it },
                     label = { Text("MSSV") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(7.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -443,7 +457,7 @@ private fun AddAccountDialog(
                     label = { Text("Mật khẩu") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(7.dp),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (!error.isNullOrBlank()) {
@@ -452,7 +466,7 @@ private fun AddAccountDialog(
             }
         },
         confirmButton = {
-            Button(
+            Button(shape = RoundedCornerShape(6.dp), 
                 onClick = { onLogin(username, password) },
                 enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
             ) {
@@ -460,7 +474,7 @@ private fun AddAccountDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Hủy") }
+            TextButton(shape = RoundedCornerShape(6.dp), onClick = onDismiss) { Text("Hủy") }
         },
     )
 }

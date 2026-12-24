@@ -59,9 +59,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -71,6 +71,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import vn.ehutech.pro.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -120,6 +122,7 @@ fun UtilitiesScreen(
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var filterCriterion by remember { mutableStateOf("Tất cả") }
     var viewingEvidence by remember { mutableStateOf<Sv5tEvidence?>(null) }
+    var viewingLegalDoc by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
@@ -213,7 +216,7 @@ fun UtilitiesScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -247,11 +250,11 @@ fun UtilitiesScreen(
                         items(allSources) { src ->
                             val active = src.key == state.noticeCategory
                             Surface(
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(7.dp))
                                     .clickable { onSelectNoticeCategory(src.key) },
                             ) {
                                 Text(
@@ -338,9 +341,9 @@ fun UtilitiesScreen(
                             items(criteria) { c ->
                                 val active = c == selectedCriterion
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { selectedCriterion = c },
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selectedCriterion = c },
                                 ) {
                                     Text(
                                         c,
@@ -358,7 +361,7 @@ fun UtilitiesScreen(
                             onValueChange = { evidenceTitle = it },
                             placeholder = { Text("Tên sự kiện (VD: Giải chạy bộ HUTECH, Hiến máu...)", fontSize = 12.sp) },
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(8.dp))
@@ -368,7 +371,7 @@ fun UtilitiesScreen(
                         ) {
                             OutlinedButton(
                                 onClick = { launchSv5tCamera() },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -377,7 +380,7 @@ fun UtilitiesScreen(
                             }
                             OutlinedButton(
                                 onClick = { galleryPickerLauncher.launch("image/*") },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -388,14 +391,15 @@ fun UtilitiesScreen(
 
                         if (pendingPhotoPath.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
-                            val previewBmp by produceState<android.graphics.Bitmap?>(null, pendingPhotoPath) {
-                                value = withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(pendingPhotoPath, 600) }
+                            var previewBmp by remember(pendingPhotoPath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                            LaunchedEffect(pendingPhotoPath) {
+                                previewBmp = withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(pendingPhotoPath, 600) }
                             }
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(140.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                             ) {
                                 previewBmp?.let { bmp ->
@@ -407,13 +411,13 @@ fun UtilitiesScreen(
                                     )
                                 }
                                 Surface(
-                                    shape = RoundedCornerShape(999.dp),
+                                    shape = RoundedCornerShape(6.dp),
                                     color = Color.Black.copy(alpha = 0.6f),
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(6.dp)
                                         .size(28.dp)
-                                        .clip(RoundedCornerShape(999.dp))
+                                        .clip(RoundedCornerShape(6.dp))
                                         .clickable {
                                             runCatching { File(pendingPhotoPath).delete() }
                                             pendingPhotoPath = ""
@@ -435,7 +439,7 @@ fun UtilitiesScreen(
                                 Toast.makeText(context, "Đã lưu vào Kho minh chứng SV5T!", Toast.LENGTH_SHORT).show()
                             },
                             enabled = evidenceTitle.isNotBlank(),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth().height(46.dp),
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -465,7 +469,7 @@ fun UtilitiesScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .clickable { onOpenUrl(url) }
                                     .padding(vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -499,9 +503,9 @@ fun UtilitiesScreen(
                             items(listOf("Tất cả") + criteria) { c ->
                                 val active = c == filterCriterion
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { filterCriterion = c },
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { filterCriterion = c },
                                 ) {
                                     Text(
                                         c,
@@ -515,8 +519,9 @@ fun UtilitiesScreen(
                         }
                     }
                     items(filteredEvidences, key = { it.id }) { ev ->
-                        val thumbBmp by produceState<android.graphics.Bitmap?>(null, ev.photoPath) {
-                            value = if (ev.photoPath.isNotBlank()) {
+                        var thumbBmp by remember(ev.photoPath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                        LaunchedEffect(ev.photoPath) {
+                            thumbBmp = if (ev.photoPath.isNotBlank()) {
                                 withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(ev.photoPath, 220) }
                             } else null
                         }
@@ -532,7 +537,7 @@ fun UtilitiesScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(58.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(7.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -585,7 +590,7 @@ fun UtilitiesScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("Tài khoản đã lưu (${state.accounts.size})", style = MaterialTheme.typography.titleMedium)
-                            OutlinedButton(onClick = onOpenAddAccount, shape = RoundedCornerShape(12.dp)) {
+                            OutlinedButton(onClick = onOpenAddAccount, shape = RoundedCornerShape(7.dp)) {
                                 Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Thêm", fontSize = 12.sp)
@@ -600,7 +605,7 @@ fun UtilitiesScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(7.dp))
                                     .clickable { onSwitchAccount(acc.username) }
                                     .padding(vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -643,21 +648,35 @@ fun UtilitiesScreen(
                     BentoCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column {
-                                Text("Cập nhật ứng dụng", style = MaterialTheme.typography.titleMedium)
+                            Image(
+                                painter = painterResource(id = R.drawable.hutech_logo_crest),
+                                contentDescription = "Biểu trưng HUTECH",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.height(34.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "v${vn.ehutech.pro.BuildConfig.VERSION_NAME}",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = "eHutech Pro · v${vn.ehutech.pro.BuildConfig.VERSION_NAME} (${vn.ehutech.pro.BuildConfig.VERSION_CODE})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = "Tri thức - Đạo đức - Sáng tạo",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "Tác giả: Hira Takahashi · © 2026 Hira Takahashi",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                             OutlinedButton(
                                 onClick = onCheckGitHubUpdate,
                                 enabled = !state.isCheckingUpdate && !state.isDownloadingUpdate,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                             ) {
                                 Text(if (state.isCheckingUpdate) "Đang kiểm..." else "Kiểm tra", fontSize = 12.sp)
                             }
@@ -688,7 +707,7 @@ fun UtilitiesScreen(
                                         if (!u.downloadUrl.isNullOrBlank()) onDownloadUpdate()
                                         else onOpenUrl(u.releasePageUrl)
                                     },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(7.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
@@ -704,6 +723,72 @@ fun UtilitiesScreen(
                             Spacer(Modifier.height(6.dp))
                             Text(state.updateError, color = HutechColors.Crimson, style = MaterialTheme.typography.labelMedium)
                         }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
+                        Text(
+                            text = "Giới thiệu, Giấy phép & Quyền riêng tư",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val txt = runCatching {
+                                        context.assets.open("LICENSE.txt").bufferedReader().use { it.readText() }
+                                    }.getOrDefault("Không thể đọc tệp LICENSE.txt ngoại tuyến.")
+                                    viewingLegalDoc = "Giấy phép MIT (SPDX: MIT)" to txt
+                                },
+                                shape = RoundedCornerShape(7.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("MIT", fontSize = 12.sp, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val txt = runCatching {
+                                        context.assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() }
+                                    }.getOrDefault("Không thể đọc tệp THIRD_PARTY_NOTICES.txt ngoại tuyến.")
+                                    viewingLegalDoc = "Ghi nhận bên thứ ba" to txt
+                                },
+                                shape = RoundedCornerShape(7.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Bên thứ ba", fontSize = 12.sp, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val txt = runCatching {
+                                        context.assets.open("APACHE-2.0.txt").bufferedReader().use { it.readText() }
+                                    }.getOrDefault("Không thể đọc tệp APACHE-2.0.txt ngoại tuyến.")
+                                    viewingLegalDoc = "Apache License 2.0 (Bên thứ ba)" to txt
+                                },
+                                shape = RoundedCornerShape(7.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Apache 2.0", fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "• Độc lập & Bản quyền: Ứng dụng tiện ích cá nhân không chính thức của Hira Takahashi (© 2026 Hira Takahashi, mã nguồn riêng cấp phép MIT), không liên kết hay được bảo trợ bởi HUTECH. Tên, biểu trưng và khẩu hiệu HUTECH thuộc quyền sở hữu riêng của Trường Đại học Công nghệ TP.HCM (không thuộc giấy phép MIT).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "• Độ chính xác & Miễn trừ: Cổng thông tin chính thức của HUTECH là nguồn có giá trị cuối cùng cho lịch học, điểm số, học phí và thông báo. Dữ liệu hiển thị có thể trễ, sai lệch hoặc tạm gián đoạn; ứng dụng cung cấp nguyên trạng (as-is), không bảo đảm. Người dùng tự đối chiếu nguồn chính thức và tự chịu trách nhiệm theo pháp luật hiện hành.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "• Quyền riêng tư & Lưu trữ (theo mã nguồn thực tế): Lần ghi hồ sơ tài khoản mới (accounts_enc) bắt buộc mã hóa bằng Android Keystore / AES-256-GCM (fail-closed, không ghi Base64 fallback); dữ liệu Base64 cũ (nếu có) chỉ được nâng cấp khi mã hóa và ghi thành công, nếu thất bại bản cũ vẫn được giữ và khóa thao tác ghi để tránh mất dữ liệu; tên tài khoản đang dùng và cache thời khóa biểu/điểm số/ghi chú/minh chứng SV5T lưu riêng trong ứng dụng, không được mã hóa riêng. Ứng dụng kết nối trực tiếp tới hệ thống/cổng HUTECH khi bạn sử dụng, tự kiểm tra tin cổng HUTECH nền qua ReminderReceiver nếu bạn bật thông báo tin mới, và kết nối GitHub Releases khi bạn chủ động kiểm tra cập nhật; không có máy chủ trung gian hay telemetry bên thứ ba.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
 
@@ -731,11 +816,11 @@ fun UtilitiesScreen(
                                 listOf(10, 15, 30, 45, 60).forEach { mins ->
                                     val selected = rs.minutesBefore == mins
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(8.dp),
                                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(RoundedCornerShape(8.dp))
                                             .clickable { onUpdateReminderSettings(rs.copy(minutesBefore = mins)) },
                                     ) {
                                         Text(
@@ -790,12 +875,12 @@ fun UtilitiesScreen(
                             HutechCampuses.ALL.forEach { campus ->
                                 val selected = campus.name == state.preferredCampus
                                 Surface(
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                                     border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .clickable { onSelectCampus(campus.name) },
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
@@ -819,11 +904,71 @@ fun UtilitiesScreen(
         }
     }
 
+    val legalDoc = viewingLegalDoc
+    if (legalDoc != null) {
+        Dialog(
+            onDismissRequest = { viewingLegalDoc = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
+                shape = RoundedCornerShape(8.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = legalDoc.first,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { viewingLegalDoc = null }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Đóng")
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(
+                            text = legalDoc.second,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Button(
+                        onClick = { viewingLegalDoc = null },
+                        shape = RoundedCornerShape(7.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Đóng")
+                    }
+                }
+            }
+        }
+    }
+
     // Hộp thoại xem lại chi tiết sự kiện & ảnh minh chứng (nộp lên web hoặc chia sẻ)
     val activeEv = viewingEvidence
     if (activeEv != null) {
-        val fullBmp by produceState<android.graphics.Bitmap?>(null, activeEv.photoPath) {
-            value = if (activeEv.photoPath.isNotBlank()) {
+        var fullBmp by remember(activeEv.photoPath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+        LaunchedEffect(activeEv.photoPath) {
+            fullBmp = if (activeEv.photoPath.isNotBlank()) {
                 withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(activeEv.photoPath, 1200) }
             } else null
         }
@@ -835,7 +980,7 @@ fun UtilitiesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Column(
@@ -866,7 +1011,7 @@ fun UtilitiesScreen(
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp)),
+                                .clip(RoundedCornerShape(8.dp)),
                         )
                     }
                     Row(
@@ -878,7 +1023,7 @@ fun UtilitiesScreen(
                                 viewingEvidence = null
                                 onOpenUrl("https://sinhvien.hutech.edu.vn/workspace")
                             },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(7.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text("Nộp lên Web", fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -897,7 +1042,7 @@ fun UtilitiesScreen(
                                         context.startActivity(Intent.createChooser(share, "Chia sẻ ảnh minh chứng"))
                                     }
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                             ) {
                                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -935,8 +1080,8 @@ private fun UtilSegButton(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(7.dp),
         color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
     ) {

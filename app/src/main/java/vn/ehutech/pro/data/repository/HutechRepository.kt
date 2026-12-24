@@ -82,8 +82,12 @@ class HutechRepository(
             )
             vault.saveAccount(account, setActive = true)
             RepoResult.Success(account)
-        }.getOrElse {
-            RepoResult.Error("Không thể phân tích phản hồi đăng nhập từ HUTECH.")
+        }.getOrElse { err ->
+            if (err is vn.ehutech.pro.data.local.VaultEncryptionException) {
+                RepoResult.Error("Không thể mã hóa và lưu thông tin đăng nhập an toàn trên thiết bị.")
+            } else {
+                RepoResult.Error("Không thể phân tích phản hồi đăng nhập từ HUTECH.")
+            }
         }
     }
 
@@ -95,7 +99,7 @@ class HutechRepository(
         if (!resp.ok) return@withLock null
         val newToken = runCatching { extractToken(JSONObject(resp.body)) }.getOrNull()
         if (!newToken.isNullOrBlank()) {
-            vault.updateToken(account.username, newToken)
+            runCatching { vault.updateToken(account.username, newToken) }
         }
         newToken
     }
@@ -252,7 +256,9 @@ class HutechRepository(
             major = parsed?.majorName?.ifBlank { latest.major } ?: latest.major,
             cohort = parsed?.cohort?.ifBlank { latest.cohort } ?: latest.cohort,
         )
-        vault.saveAccount(updated, setActive = vault.getActiveUsername() == account.username)
+        runCatching {
+            vault.saveAccount(updated, setActive = vault.getActiveUsername() == account.username)
+        }
         return updated
     }
 

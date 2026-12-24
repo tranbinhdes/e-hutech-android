@@ -69,7 +69,7 @@ fun AttendanceBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
     ) {
         Column(
             modifier = Modifier
@@ -99,10 +99,10 @@ fun AttendanceBottomSheet(
                 items(HutechCampuses.ALL) { campus ->
                     val selected = campus.name == preferredCampus
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable { onSelectCampus(campus.name) },
                     ) {
                         Row(
@@ -140,7 +140,7 @@ fun AttendanceBottomSheet(
                     val filled = ch.isNotEmpty()
                     Surface(
                         modifier = Modifier.size(56.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = if (filled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(
                             width = if (filled) 2.dp else 1.dp,
@@ -175,7 +175,7 @@ fun AttendanceBottomSheet(
                 val (ok, msg) = feedback
                 val tint = if (ok) HutechColors.Emerald else HutechColors.Crimson
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(8.dp),
                     color = tint.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth(),
@@ -210,12 +210,12 @@ fun AttendanceBottomSheet(
                     ) {
                         row.forEach { key ->
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .clickable(enabled = !isSubmitting) {
                                         when (key) {
                                             "C" -> code = ""
@@ -253,7 +253,7 @@ fun AttendanceBottomSheet(
                     onDismiss()
                     onScanQrCamera()
                 },
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth().height(44.dp),
             ) {
                 Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))

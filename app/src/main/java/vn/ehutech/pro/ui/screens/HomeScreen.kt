@@ -1,6 +1,7 @@
 package vn.ehutech.pro.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -65,7 +65,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import vn.ehutech.pro.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -169,13 +172,19 @@ fun HomeScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                Image(
+                    painter = painterResource(id = R.drawable.hutech_logo_crest),
+                    contentDescription = "Biểu trưng HUTECH",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(34.dp),
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(7.dp))
                         .clickable { showAccountSwitcher = true }
                         .padding(vertical = 2.dp),
                 ) {
@@ -226,7 +235,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(
                         Brush.linearGradient(
                             listOf(Color(0xFF0A2A66), Color(0xFF0057D9), Color(0xFF14429E)),
@@ -241,7 +250,7 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(999.dp),
+                            shape = RoundedCornerShape(6.dp),
                             color = Color.White.copy(alpha = 0.16f),
                         ) {
                             Text(
@@ -300,7 +309,7 @@ fun HomeScreen(
                     ) {
                         Button(
                             onClick = onOpenAttendance,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color.White,
                                 contentColor = Color(0xFF0A2A66),
@@ -312,11 +321,11 @@ fun HomeScreen(
                             Text("Điểm danh QR", fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                         }
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = Color.White.copy(alpha = 0.16f),
                             modifier = Modifier
                                 .height(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable(onClick = onOpenStudentId),
                         ) {
                             Row(
@@ -434,7 +443,7 @@ fun HomeScreen(
         ModalBottomSheet(
             onDismissRequest = { showAccountSwitcher = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -456,7 +465,7 @@ fun HomeScreen(
                             showAccountSwitcher = false
                             onOpenAddAccount()
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(7.dp),
                     ) {
                         Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -470,7 +479,7 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(7.dp))
                             .clickable {
                                 showAccountSwitcher = false
                                 onSwitchAccount(acc.username)
@@ -527,8 +536,8 @@ private fun CompactMetricCard(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
@@ -548,8 +557,8 @@ private fun CompactMetricCard(
 @Composable
 private fun TileCard(tile: QuickTile, modifier: Modifier) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(18.dp)).clickable(onClick = tile.onClick),
-        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = tile.onClick),
+        shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
@@ -561,7 +570,7 @@ private fun TileCard(tile: QuickTile, modifier: Modifier) {
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(7.dp))
                     .background(tile.tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -588,7 +597,7 @@ private fun SmallHeaderIconButton(
     isLoading: Boolean = false,
 ) {
     Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(6.dp),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.size(38.dp),

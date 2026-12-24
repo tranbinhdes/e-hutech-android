@@ -18,14 +18,242 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Lưu trữ cục bộ mã hóa tại chỗ bằng Android Keystore (AES-256-GCM).
- * Bảo vệ mật khẩu & JWT tương đương Fernet AES trong e-HUTECH v2.
+ * Lưu trữ cục bộ cho eHutech Pro.
+ * - Hồ sơ tài khoản (`accounts_enc`) mã hóa bắt buộc (fail-closed) bằng Android Keystore (AES-256-GCM),
+ *   không có fallback ghi Base64 plaintext khi Keystore/Cipher lỗi.
+ * - Dữ liệu legacy Base64 cũ (nếu có) chỉ được đọc để tương thích và chỉ nâng cấp lên `gcm:` sau khi
+ *   mã hóa AES-GCM thành công và commit đồng bộ; nếu lỗi, dữ liệu cũ được giữ nguyên để tránh mất dữ liệu.
+ * - Các khóa cache học tập/ghi chú/cài đặt khác lưu cục bộ trong SharedPreferences riêng của ứng dụng
+ *   (không mã hóa riêng).
  */
+class VaultEncryptionException(
+    message: String,
+    cause: Throwable? = null,
+) : IllegalStateException(message, cause)
+
+internal interface VaultBase64Codec {
+    fun encode(bytes: ByteArray): String
+    fun decode(text: String): ByteArray
+}
+
+internal enum class VaultDecryptOrigin {
+    EMPTY,
+    AUTHENTICATED_GCM,
+    LEGACY_BASE64,
+    FAILED,
+}
+
+internal data class VaultDecryptResult(
+    val plainText: String,
+    val origin: VaultDecryptOrigin,
+)
+
+internal sealed class VaultStoreLoadResult {
+    object Absent : VaultStoreLoadResult()
+    data class Loaded(val payload: String, val origin: VaultDecryptOrigin) : VaultStoreLoadResult()
+    data class Unreadable(val reason: String) : VaultStoreLoadResult()
+}
+
+internal interface VaultRawStore {
+    fun read(): String?
+    fun writeAtomic(value: String): Boolean
+}
+
+/**
+ * Pure-JVM testable stateful account-blob coordinator shared under a process-wide lock.
+ * Distinguishes ABSENT vs UNREADABLE/CORRUPT, refuses any mutation when unreadable or after
+ * an unverified commit failure, and never migrates over a newer authenticated GCM write.
+ */
+internal class VaultAccountStoreCoordinator(
+    private val store: VaultRawStore,
+    private val keyProvider: () -> SecretKey,
+    private val codec: VaultBase64Codec,
+    private val lock: Any,
+    private val isValidPayload: (String) -> Boolean,
+    private val inconsistentFlag: java.util.concurrent.atomic.AtomicBoolean = java.util.concurrent.atomic.AtomicBoolean(false),
+) {
+    fun isInconsistent(): Boolean = inconsistentFlag.get()
+
+    fun load(): VaultStoreLoadResult = synchronized(lock) {
+        if (inconsistentFlag.get()) {
+            return VaultStoreLoadResult.Unreadable("Account store inconsistent after prior commit failure")
+        }
+        val raw = store.read()
+        if (raw.isNullOrEmpty()) {
+            return VaultStoreLoadResult.Absent
+        }
+        val decoded = VaultCryptoEngine.decryptWithOrigin(raw, keyProvider, codec)
+        if (decoded.origin == VaultDecryptOrigin.FAILED || decoded.plainText.isBlank() || !isValidPayload(decoded.plainText)) {
+            return VaultStoreLoadResult.Unreadable("Account store unreadable or malformed")
+        }
+        if (decoded.origin == VaultDecryptOrigin.LEGACY_BASE64) {
+            val migrated = runCatching { VaultCryptoEngine.encryptStrict(decoded.plainText, keyProvider, codec) }.getOrNull()
+            if (!migrated.isNullOrBlank() && migrated.startsWith(VaultCryptoEngine.GCM_PREFIX)) {
+                // Re-check under the same process-wide lock before migrating: never overwrite a newer GCM write
+                val currentRaw = store.read()
+                if (currentRaw == raw) {
+                    val committed = runCatching { store.writeAtomic(migrated) }.getOrDefault(false)
+                    if (committed) {
+                        return VaultStoreLoadResult.Loaded(decoded.plainText, VaultDecryptOrigin.AUTHENTICATED_GCM)
+                    }
+                    // Commit returned false: in-memory prefs may already hold migrated value; attempt verified rollback
+                    val rolledBack = runCatching { store.writeAtomic(raw) }.getOrDefault(false)
+                    if (!rolledBack || store.read() != raw) {
+                        inconsistentFlag.set(true)
+                        return VaultStoreLoadResult.Unreadable("Legacy migration commit and rollback failed")
+                    }
+                }
+            }
+            return VaultStoreLoadResult.Loaded(decoded.plainText, VaultDecryptOrigin.LEGACY_BASE64)
+        }
+        return VaultStoreLoadResult.Loaded(decoded.plainText, decoded.origin)
+    }
+
+    /**
+     * Atomically loads current state under process-wide lock, refuses mutation if UNREADABLE or
+     * inconsistent, encrypts new payload fail-closed, and commits atomically.
+     */
+    fun mutate(transform: (currentPayloadOrNull: String?) -> String) = synchronized(lock) {
+        val current = load()
+        if (inconsistentFlag.get()) {
+            throw VaultEncryptionException("Account store poisoned after prior commit failure; refusing write")
+        }
+        val basePayload: String? = when (current) {
+            is VaultStoreLoadResult.Absent -> null
+            is VaultStoreLoadResult.Loaded -> current.payload
+            is VaultStoreLoadResult.Unreadable -> {
+                throw VaultEncryptionException("Account store unreadable; refusing to overwrite existing data")
+            }
+        }
+        val nextPayload = transform(basePayload)
+        if (!isValidPayload(nextPayload)) {
+            throw VaultEncryptionException("Refusing to persist malformed account payload")
+        }
+        val previousRaw = store.read()
+        val encrypted = VaultCryptoEngine.encryptStrict(nextPayload, keyProvider, codec)
+        val committed = runCatching { store.writeAtomic(encrypted) }.getOrDefault(false)
+        if (!committed) {
+            // SharedPreferences.commit()=false may have updated in-memory state before disk flush failed.
+            // Attempt verified rollback to previous snapshot; if rollback cannot be verified, block writes.
+            val rolledBack = if (previousRaw != null) {
+                runCatching { store.writeAtomic(previousRaw) }.getOrDefault(false) && store.read() == previousRaw
+            } else {
+                false
+            }
+            if (!rolledBack) {
+                inconsistentFlag.set(true)
+            }
+            throw VaultEncryptionException("Failed to commit encrypted account store")
+        }
+    }
+}
+
+internal object VaultCryptoEngine {
+    const val TRANSFORMATION = "AES/GCM/NoPadding"
+    const val GCM_IV_LEN = 12
+    const val GCM_TAG_BITS = 128
+    const val GCM_PREFIX = "gcm:"
+
+    fun encryptStrict(
+        plainText: String,
+        keyProvider: () -> SecretKey,
+        codec: VaultBase64Codec,
+    ): String {
+        if (plainText.isEmpty()) return ""
+        return try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, keyProvider())
+            val iv = cipher.iv
+            if (iv == null || iv.size != GCM_IV_LEN) {
+                throw VaultEncryptionException("Invalid GCM IV length")
+            }
+            val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+            val combined = ByteArray(iv.size + encrypted.size)
+            System.arraycopy(iv, 0, combined, 0, iv.size)
+            System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
+            GCM_PREFIX + codec.encode(combined)
+        } catch (e: VaultEncryptionException) {
+            throw e
+        } catch (t: Throwable) {
+            throw VaultEncryptionException("Authenticated encryption failed", t)
+        }
+    }
+
+    fun decryptWithOrigin(
+        cipherText: String,
+        keyProvider: () -> SecretKey,
+        codec: VaultBase64Codec,
+    ): VaultDecryptResult {
+        if (cipherText.isEmpty()) return VaultDecryptResult("", VaultDecryptOrigin.EMPTY)
+        if (cipherText.startsWith(GCM_PREFIX)) {
+            return try {
+                val combined = codec.decode(cipherText.removePrefix(GCM_PREFIX))
+                if (combined.size <= GCM_IV_LEN) {
+                    return VaultDecryptResult("", VaultDecryptOrigin.FAILED)
+                }
+                val iv = combined.copyOfRange(0, GCM_IV_LEN)
+                val data = combined.copyOfRange(GCM_IV_LEN, combined.size)
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, keyProvider(), GCMParameterSpec(GCM_TAG_BITS, iv))
+                val plain = String(cipher.doFinal(data), Charsets.UTF_8)
+                VaultDecryptResult(plain, VaultDecryptOrigin.AUTHENTICATED_GCM)
+            } catch (_: Throwable) {
+                // Fail closed: never decode corrupted/unverifiable gcm: payload as Base64
+                VaultDecryptResult("", VaultDecryptOrigin.FAILED)
+            }
+        }
+        return try {
+            val legacyPlain = String(codec.decode(cipherText), Charsets.UTF_8)
+            VaultDecryptResult(legacyPlain, VaultDecryptOrigin.LEGACY_BASE64)
+        } catch (_: Throwable) {
+            VaultDecryptResult("", VaultDecryptOrigin.FAILED)
+        }
+    }
+
+    fun readAndMigrateSafely(
+        raw: String?,
+        keyProvider: () -> SecretKey,
+        codec: VaultBase64Codec,
+        atomicCommit: (String) -> Boolean,
+    ): VaultDecryptResult {
+        if (raw.isNullOrEmpty()) return VaultDecryptResult("", VaultDecryptOrigin.EMPTY)
+        val result = decryptWithOrigin(raw, keyProvider, codec)
+        if (result.origin == VaultDecryptOrigin.LEGACY_BASE64 && result.plainText.isNotEmpty()) {
+            val migrated = runCatching { encryptStrict(result.plainText, keyProvider, codec) }.getOrNull()
+            if (!migrated.isNullOrBlank() && migrated.startsWith(GCM_PREFIX)) {
+                val committed = runCatching { atomicCommit(migrated) }.getOrDefault(false)
+                if (committed) {
+                    return VaultDecryptResult(result.plainText, VaultDecryptOrigin.AUTHENTICATED_GCM)
+                }
+            }
+            // If encryption or atomic commit failed, legacy record stays untouched (no data loss)
+        }
+        return result
+    }
+}
+
 class CryptoVault(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val vaultLock = Any()
-    @Volatile private var cachedAccounts: List<SavedAccount>? = null
+
+    private val androidBase64 = object : VaultBase64Codec {
+        override fun encode(bytes: ByteArray): String = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        override fun decode(text: String): ByteArray = Base64.decode(text, Base64.NO_WRAP)
+    }
+
+    private val rawAccountStore = object : VaultRawStore {
+        override fun read(): String? = prefs.getString(KEY_ACCOUNTS, null)
+        override fun writeAtomic(value: String): Boolean = prefs.edit().putString(KEY_ACCOUNTS, value).commit()
+    }
+
+    private val accountCoordinator = VaultAccountStoreCoordinator(
+        store = rawAccountStore,
+        keyProvider = ::getOrCreateSecretKey,
+        codec = androidBase64,
+        lock = PROCESS_VAULT_LOCK,
+        isValidPayload = { json -> parseAccountsJsonOrNull(json) != null },
+        inconsistentFlag = PROCESS_STORE_INCONSISTENT,
+    )
 
     private fun getOrCreateSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -48,86 +276,87 @@ class CryptoVault(context: Context) {
         return keyGenerator.generateKey()
     }
 
-    fun encrypt(plainText: String): String {
-        if (plainText.isEmpty()) return ""
-        return runCatching {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-            val iv = cipher.iv
-            val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
-            val combined = ByteArray(iv.size + encrypted.size)
-            System.arraycopy(iv, 0, combined, 0, iv.size)
-            System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
-            "gcm:" + Base64.encodeToString(combined, Base64.NO_WRAP)
-        }.getOrElse {
-            Base64.encodeToString(plainText.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        }
-    }
+    fun encrypt(plainText: String): String =
+        VaultCryptoEngine.encryptStrict(plainText, ::getOrCreateSecretKey, androidBase64)
 
-    fun decrypt(cipherText: String): String {
-        if (cipherText.isEmpty()) return ""
-        return runCatching {
-            if (cipherText.startsWith("gcm:")) {
-                val combined = Base64.decode(cipherText.removePrefix("gcm:"), Base64.NO_WRAP)
-                val iv = combined.copyOfRange(0, GCM_IV_LEN)
-                val data = combined.copyOfRange(GCM_IV_LEN, combined.size)
-                val cipher = Cipher.getInstance(TRANSFORMATION)
-                cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
-                String(cipher.doFinal(data), Charsets.UTF_8)
-            } else {
-                String(Base64.decode(cipherText, Base64.NO_WRAP), Charsets.UTF_8)
+    fun decrypt(cipherText: String): String =
+        VaultCryptoEngine.decryptWithOrigin(cipherText, ::getOrCreateSecretKey, androidBase64).plainText
+
+    private fun parseAccountsJsonOrNull(decoded: String): List<SavedAccount>? = runCatching {
+        val arr = JSONArray(decoded)
+        buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                add(
+                    SavedAccount(
+                        username = o.optString("username"),
+                        password = o.optString("password"),
+                        deviceUuid = o.optString("deviceUuid"),
+                        token = o.optString("token"),
+                        fullName = o.optString("fullName"),
+                        email = o.optString("email"),
+                        phone = o.optString("phone"),
+                        classCode = o.optString("classCode"),
+                        faculty = o.optString("faculty"),
+                        major = o.optString("major"),
+                        cohort = o.optString("cohort"),
+                        isDemo = o.optBoolean("isDemo", false),
+                    ),
+                )
             }
-        }.getOrDefault("")
+        }
+    }.getOrNull()
+
+    private fun serializeAccountsJson(accounts: List<SavedAccount>): String {
+        val arr = JSONArray()
+        accounts.forEach { a ->
+            arr.put(
+                JSONObject()
+                    .put("username", a.username)
+                    .put("password", a.password)
+                    .put("deviceUuid", a.deviceUuid)
+                    .put("token", a.token)
+                    .put("fullName", a.fullName)
+                    .put("email", a.email)
+                    .put("phone", a.phone)
+                    .put("classCode", a.classCode)
+                    .put("faculty", a.faculty)
+                    .put("major", a.major)
+                    .put("cohort", a.cohort)
+                    .put("isDemo", a.isDemo),
+            )
+        }
+        return arr.toString()
     }
 
-    fun getAccounts(): List<SavedAccount> {
-        cachedAccounts?.let { return it }
-        synchronized(vaultLock) {
-            cachedAccounts?.let { return it }
-            val raw = prefs.getString(KEY_ACCOUNTS, null) ?: return emptyList<SavedAccount>().also { cachedAccounts = it }
-            val decoded = decrypt(raw)
-            if (decoded.isBlank()) return emptyList<SavedAccount>().also { cachedAccounts = it }
-            val parsed = runCatching {
-                val arr = JSONArray(decoded)
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
-                        add(
-                            SavedAccount(
-                                username = o.optString("username"),
-                                password = o.optString("password"),
-                                deviceUuid = o.optString("deviceUuid"),
-                                token = o.optString("token"),
-                                fullName = o.optString("fullName"),
-                                email = o.optString("email"),
-                                phone = o.optString("phone"),
-                                classCode = o.optString("classCode"),
-                                faculty = o.optString("faculty"),
-                                major = o.optString("major"),
-                                cohort = o.optString("cohort"),
-                                isDemo = o.optBoolean("isDemo", false),
-                            ),
-                        )
-                    }
-                }
-            }.getOrDefault(emptyList())
-            cachedAccounts = parsed
-            return parsed
+    fun getAccounts(): List<SavedAccount> = synchronized(PROCESS_VAULT_LOCK) {
+        when (val res = accountCoordinator.load()) {
+            is VaultStoreLoadResult.Absent -> emptyList()
+            is VaultStoreLoadResult.Loaded -> parseAccountsJsonOrNull(res.payload).orEmpty()
+            is VaultStoreLoadResult.Unreadable -> emptyList()
         }
     }
 
-    fun saveAccount(account: SavedAccount, setActive: Boolean = true) = synchronized(vaultLock) {
-        val list = getAccounts().filterNot { it.username == account.username }.toMutableList()
-        list.add(0, account)
-        persistAccounts(list)
+    fun saveAccount(account: SavedAccount, setActive: Boolean = true) = synchronized(PROCESS_VAULT_LOCK) {
+        accountCoordinator.mutate { currentPayload ->
+            val current = if (currentPayload == null) emptyList() else parseAccountsJsonOrNull(currentPayload).orEmpty()
+            val next = current.filterNot { it.username == account.username }.toMutableList()
+            next.add(0, account)
+            serializeAccountsJson(next)
+        }
         if (setActive) {
             setActiveUsername(account.username)
         }
     }
 
-    fun removeAccount(username: String) = synchronized(vaultLock) {
-        val list = getAccounts().filterNot { it.username == username }
-        persistAccounts(list)
+    fun removeAccount(username: String) = synchronized(PROCESS_VAULT_LOCK) {
+        var remainingFirst: String? = null
+        accountCoordinator.mutate { currentPayload ->
+            val current = if (currentPayload == null) emptyList() else parseAccountsJsonOrNull(currentPayload).orEmpty()
+            val next = current.filterNot { it.username == username }
+            remainingFirst = next.firstOrNull()?.username
+            serializeAccountsJson(next)
+        }
         prefs.edit()
             .remove("cache_data_tkb_$username")
             .remove("cache_ts_tkb_$username")
@@ -137,15 +366,18 @@ class CryptoVault(context: Context) {
             .remove("cache_ts_grades_$username")
             .apply()
         if (getActiveUsername() == username) {
-            setActiveUsername(list.firstOrNull()?.username)
+            setActiveUsername(remainingFirst)
         }
     }
 
-    fun updateToken(username: String, newToken: String) = synchronized(vaultLock) {
-        val list = getAccounts().map {
-            if (it.username == username) it.copy(token = newToken) else it
+    fun updateToken(username: String, newToken: String) = synchronized(PROCESS_VAULT_LOCK) {
+        accountCoordinator.mutate { currentPayload ->
+            val current = if (currentPayload == null) emptyList() else parseAccountsJsonOrNull(currentPayload).orEmpty()
+            val next = current.map {
+                if (it.username == username) it.copy(token = newToken) else it
+            }
+            serializeAccountsJson(next)
         }
-        persistAccounts(list)
     }
 
     fun getActiveUsername(): String? = prefs.getString(KEY_ACTIVE_USER, null)
@@ -237,7 +469,7 @@ class CryptoVault(context: Context) {
         prefs.edit().putString(KEY_STUDY_NOTES, arr.toString()).apply()
     }
 
-    fun recordAndGetDuplicateLecturerNames(entries: Collection<Pair<String, String>>): Set<String> = synchronized(vaultLock) {
+    fun recordAndGetDuplicateLecturerNames(entries: Collection<Pair<String, String>>): Set<String> = synchronized(PROCESS_VAULT_LOCK) {
         val map = mutableMapOf<String, MutableSet<String>>()
         val raw = prefs.getString(KEY_LECTURER_REGISTRY, null)
         if (!raw.isNullOrBlank()) {
@@ -290,7 +522,7 @@ class CryptoVault(context: Context) {
         return prefs.getStringSet(KEY_SEEN_NOTICES, emptySet())?.toSet() ?: emptySet()
     }
 
-    fun markNoticeUrlsSeen(urls: Collection<String>) = synchronized(vaultLock) {
+    fun markNoticeUrlsSeen(urls: Collection<String>) = synchronized(PROCESS_VAULT_LOCK) {
         val existing = mutableListOf<String>()
         val fifoRaw = prefs.getString(KEY_SEEN_NOTICES_FIFO, null)
         if (!fifoRaw.isNullOrBlank()) {
@@ -334,13 +566,13 @@ class CryptoVault(context: Context) {
         }.getOrDefault(emptyList())
     }
 
-    fun addSv5tEvidence(evidence: Sv5tEvidence) = synchronized(vaultLock) {
+    fun addSv5tEvidence(evidence: Sv5tEvidence) = synchronized(PROCESS_VAULT_LOCK) {
         val list = getSv5tEvidences().toMutableList()
         list.add(0, evidence)
         persistSv5tEvidences(list)
     }
 
-    fun removeSv5tEvidence(id: String) = synchronized(vaultLock) {
+    fun removeSv5tEvidence(id: String) = synchronized(PROCESS_VAULT_LOCK) {
         val list = getSv5tEvidences()
         val removed = list.firstOrNull { it.id == id }
         if (removed != null && removed.photoPath.isNotBlank()) {
@@ -378,30 +610,9 @@ class CryptoVault(context: Context) {
         return prefs.getString("cache_data_$key", null)
     }
 
-    private fun persistAccounts(accounts: List<SavedAccount>) {
-        val arr = JSONArray()
-        accounts.forEach { a ->
-            arr.put(
-                JSONObject()
-                    .put("username", a.username)
-                    .put("password", a.password)
-                    .put("deviceUuid", a.deviceUuid)
-                    .put("token", a.token)
-                    .put("fullName", a.fullName)
-                    .put("email", a.email)
-                    .put("phone", a.phone)
-                    .put("classCode", a.classCode)
-                    .put("faculty", a.faculty)
-                    .put("major", a.major)
-                    .put("cohort", a.cohort)
-                    .put("isDemo", a.isDemo),
-            )
-        }
-        cachedAccounts = accounts
-        prefs.edit().putString(KEY_ACCOUNTS, encrypt(arr.toString())).apply()
-    }
-
     companion object {
+        private val PROCESS_VAULT_LOCK = Any()
+        private val PROCESS_STORE_INCONSISTENT = java.util.concurrent.atomic.AtomicBoolean(false)
         private const val PREFS_NAME = "ehutech_pro_vault"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "ehutech_pro_aes_key"

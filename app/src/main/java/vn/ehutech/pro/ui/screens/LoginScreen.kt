@@ -1,6 +1,7 @@
 package vn.ehutech.pro.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import vn.ehutech.pro.R
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -75,25 +80,41 @@ fun LoginScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF0A2A66), Color(0xFF0057D9)))),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Rounded.School, contentDescription = null, tint = HutechColors.GoldDark, modifier = Modifier.size(34.dp))
-        }
+        Image(
+            painter = painterResource(id = R.drawable.hutech_logo_crest),
+            contentDescription = "Biểu trưng HUTECH",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.height(76.dp),
+        )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(12.dp))
 
         Text(
             text = "eHutech Pro",
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center,
         )
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(4.dp))
+
+        Text(
+            text = "Tri thức - Đạo đức - Sáng tạo",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(2.dp))
+
+        Text(
+            text = "Tiện ích cá nhân dành cho sinh viên",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+
+        Spacer(Modifier.height(20.dp))
 
         BentoCard(modifier = Modifier.fillMaxWidth()) {
             OutlinedTextField(
@@ -103,7 +124,7 @@ fun LoginScreen(
                 leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
@@ -131,14 +152,14 @@ fun LoginScreen(
                     },
                 ),
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
 
             if (!errorMessage.isNullOrBlank()) {
                 Spacer(Modifier.height(10.dp))
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(7.dp),
                     color = HutechColors.Crimson.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, HutechColors.Crimson.copy(alpha = 0.35f)),
                 ) {
@@ -156,7 +177,7 @@ fun LoginScreen(
             Button(
                 onClick = { onLogin(username.trim(), password) },
                 enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 if (isLoading) {
@@ -166,5 +187,14 @@ fun LoginScreen(
                 }
             }
         }
+
+        Spacer(Modifier.height(16.dp))
+
+        Text(
+            text = "© Hira Takahashi · Biểu trưng thuộc HUTECH",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }

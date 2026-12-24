@@ -1,0 +1,43 @@
+eHutech Pro — Scope of License & Third-Party Notices
+====================================================
+
+1. Phạm vi Giấy phép MIT (License Scope)
+SPDX-License-Identifier: MIT
+Copyright (c) 2026 Hira Takahashi
+
+Giấy phép MIT (xem tệp LICENSE) chỉ áp dụng cho mã nguồn phần mềm eHutech Pro
+do Hira Takahashi sáng tạo và sở hữu. Giấy phép MIT KHÔNG áp dụng cho nhãn hiệu,
+tên gọi, biểu trưng, khẩu hiệu, tài nguyên cổng thông tin của HUTECH hay các thư
+viện bên thứ ba liệt kê dưới đây.
+
+2. Quyền sở hữu trí tuệ của HUTECH (Không thuộc giấy phép MIT)
+- Tên gọi "HUTECH", biểu trưng (crest logo) và khẩu hiệu
+  "Tri thức - Đạo đức - Sáng tạo" thuộc quyền sở hữu của
+  Trường Đại học Công nghệ TP.HCM (HUTECH).
+- Nguồn tham chiếu biểu trưng & khẩu hiệu chính thức:
+  * https://www.hutech.edu.vn/homepage/gioi-thieu-hutech
+  * https://www.hutech.edu.vn/homepage/tin-t-c/ho-t-d-ng-sinh-vien/1744-y-nghia-logo-d-i-h-c-cong-ngh-tp-hcm-hutech
+  * https://file1.hutech.edu.vn/file/editor/homepage/stories/hinh34/logo%20CMYK-03.png
+- Cổng thông tin, hệ thống, API và dữ liệu học tập thuộc quyền của HUTECH và
+  từng sinh viên đăng nhập hợp lệ.
+- eHutech Pro là ứng dụng tiện ích cá nhân độc lập, không chính thức, không liên
+  kết, không đại diện và không được bảo trợ bởi HUTECH.
+
+3. Thư viện mã nguồn mở bên thứ ba (Third-Party Open-Source Libraries)
+Các thư viện dưới đây giữ nguyên bản quyền và giấy phép gốc của từng tác giả:
+
+- AndroidX / Jetpack Compose / Material 3 / Core KTX / AppCompat / Activity / Lifecycle
+  Copyright (c) The Android Open Source Project
+  License: Apache License, Version 2.0 (SPDX: Apache-2.0)
+
+- Kotlin Standard Library & kotlinx.coroutines
+  Copyright (c) JetBrains s.r.o. and Kotlin Programming Language contributors
+  License: Apache License, Version 2.0 (SPDX: Apache-2.0)
+
+- ZXing Core (com.google.zxing:core:3.5.3)
+  Copyright (c) ZXing authors
+  License: Apache License, Version 2.0 (SPDX: Apache-2.0)
+
+Toàn văn Giấy phép Apache License, Version 2.0 được đính kèm đầy đủ ngoại tuyến tại:
+- Kho mã nguồn: APACHE-2.0.txt
+- Gói cài đặt APK: assets/APACHE-2.0.txt (xem trực tiếp trong mục Tiện ích > Apache 2.0)

@@ -80,7 +80,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -272,10 +271,10 @@ fun InAppPortalScreen(
                 items(PORTAL_TABS) { tab ->
                     val selected = activeHost == tab.matchHost
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
+                        shape = RoundedCornerShape(6.dp),
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable {
                                 loadError = null
                                 activeUrl = tab.url
@@ -294,11 +293,11 @@ fun InAppPortalScreen(
             }
 
             Surface(
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 modifier = Modifier
                     .padding(start = 4.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .clip(RoundedCornerShape(6.dp))
                     .clickable(onClick = onOpenStudentQr),
             ) {
                 Row(
@@ -670,7 +669,7 @@ fun InAppPortalScreen(
                                     loadError = null
                                     webViewRef?.reload()
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                             ) {
                                 Text("Thử lại", fontWeight = FontWeight.Bold)
                             }
@@ -678,7 +677,7 @@ fun InAppPortalScreen(
                                 onClick = {
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(activeUrl))) }
                                 },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                             ) {
                                 Text("Mở trình duyệt")
                             }
@@ -698,7 +697,7 @@ fun InAppPortalScreen(
                 fileUploadCallback = null
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -720,7 +719,7 @@ fun InAppPortalScreen(
                             fileUploadCallback = null
                         }
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(7.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -740,16 +739,17 @@ fun InAppPortalScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(sv5tWithPhotos, key = { it.id }) { ev ->
-                        val bmp by produceState<android.graphics.Bitmap?>(null, ev.photoPath) {
-                            value = withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(ev.photoPath, 180) }
+                        var bmp by remember(ev.photoPath) { mutableStateOf<android.graphics.Bitmap?>(null) }
+                        LaunchedEffect(ev.photoPath) {
+                            bmp = withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(ev.photoPath, 180) }
                         }
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable {
                                     showSv5tUploadSheet = false
                                     val uri = runCatching { Sv5tPhotoStore.uriForFile(context, File(ev.photoPath)) }.getOrNull()
@@ -765,7 +765,7 @@ fun InAppPortalScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(50.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .background(MaterialTheme.colorScheme.surface),
                                 ) {
                                     bmp?.let {

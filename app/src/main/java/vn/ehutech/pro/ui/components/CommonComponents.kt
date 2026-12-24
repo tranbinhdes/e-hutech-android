@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,9 +42,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.FilterQuality
@@ -60,6 +59,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import vn.ehutech.pro.R
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,7 +84,7 @@ fun BentoCard(
     borderColor: Color = MaterialTheme.colorScheme.outline,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(8.dp)
     Card(
         modifier = modifier.then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
         shape = shape,
@@ -103,7 +104,7 @@ fun StatusPill(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(6.dp),
         color = color.copy(alpha = 0.14f),
         border = BorderStroke(1.dp, color.copy(alpha = 0.35f)),
     ) {
@@ -161,7 +162,7 @@ fun FloatingGlassNavBar(
     onQuickAttendance: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val pillShape = RoundedCornerShape(30.dp)
+    val pillShape = RoundedCornerShape(8.dp)
     val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
     val borderColor = MaterialTheme.colorScheme.outline
 
@@ -207,7 +208,7 @@ fun FloatingGlassNavBar(
                 Box(
                     modifier = Modifier
                         .size(50.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.linearGradient(
                                 listOf(HutechColors.CobaltLight, HutechColors.CobaltDark),
@@ -257,7 +258,7 @@ private fun NavTabItem(
     )
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -312,14 +313,15 @@ fun StudentIdCardDialog(
     }
 
     var selectedTab by remember { mutableStateOf(0) } // 0 = QR, 1 = Thẻ
-    val qrBitmap by produceState(initialValue = qrBitmapCache[account.username], key1 = account.username) {
-        if (value == null) {
+    var qrBitmap by remember(account.username) { mutableStateOf(qrBitmapCache[account.username]) }
+    LaunchedEffect(account.username) {
+        if (qrBitmap == null) {
             val generated = withContext(Dispatchers.Default) {
                 generateRealQrBitmap(account.username, 256)
             }
             if (generated != null) {
                 qrBitmapCache[account.username] = generated
-                value = generated
+                qrBitmap = generated
             }
         }
     }
@@ -332,7 +334,7 @@ fun StudentIdCardDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
         ) {
@@ -362,7 +364,7 @@ fun StudentIdCardDialog(
                     ) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                                 .padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -384,7 +386,7 @@ fun StudentIdCardDialog(
                 if (selectedTab == 0) {
                     // Tab QR tối giản: chỉ hiện mã QR thật
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(8.dp),
                         color = Color.White,
                         border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
                         modifier = Modifier.fillMaxWidth(),
@@ -456,7 +458,7 @@ private fun SimulatedStudentIdCard(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 196.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(8.dp),
         border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
         shadowElevation = 4.dp,
     ) {
@@ -480,20 +482,12 @@ private fun SimulatedStudentIdCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color(0xFF0057D9)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Rounded.School,
-                            contentDescription = null,
-                            tint = Color(0xFFFACC15),
-                            modifier = Modifier.size(21.dp),
-                        )
-                    }
+                    Image(
+                        painter = painterResource(id = R.drawable.hutech_logo_crest),
+                        contentDescription = "Biểu trưng HUTECH",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.height(40.dp),
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "HUTECH",
@@ -509,6 +503,13 @@ private fun SimulatedStudentIdCard(
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 12.sp,
+                        )
+                        Text(
+                            text = "Tri thức - Đạo đức - Sáng tạo",
+                            color = Color(0xFF334155),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 11.sp,
                         )
                     }
                 }

@@ -29,14 +29,80 @@ object GitHubUpdateChecker {
     private const val LATEST_API = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
     const val RELEASES_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases"
 
-    private fun isAllowedDownloadHost(url: String): Boolean {
-        val parsed = runCatching { URL(url) }.getOrNull() ?: return false
-        if (!parsed.protocol.equals("https", ignoreCase = true)) return false
-        val host = parsed.host.lowercase()
-        return host == "github.com" ||
-            host.endsWith(".github.com") ||
-            host == "githubusercontent.com" ||
-            host.endsWith(".githubusercontent.com")
+    private const val TRUSTED_ASSET_PREFIX = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/download/"
+    private const val TRUSTED_RELEASE_PAGE_PREFIX = "/$REPO_OWNER/$REPO_NAME/releases"
+    private val TRUSTED_REDIRECT_HOSTS = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "github-releases.githubusercontent.com",
+    )
+    private const val MAX_REDIRECTS = 5
+    internal const val MAX_METADATA_BYTES = 1 * 1024 * 1024       // 1 MiB JSON cap
+    internal const val MAX_APK_BYTES = 32L * 1024L * 1024L        // 32 MiB APK cap
+
+    private fun parseSafeHttpsUrl(url: String): URL? {
+        val parsed = runCatching { URL(url) }.getOrNull() ?: return null
+        if (!parsed.protocol.equals("https", ignoreCase = true)) return null
+        if (!parsed.userInfo.isNullOrEmpty()) return null
+        if (parsed.port != -1 && parsed.port != 443) return null
+        return parsed
+    }
+
+    internal fun isTrustedReleaseAssetUrl(url: String): Boolean {
+        val parsed = parseSafeHttpsUrl(url) ?: return false
+        if (!parsed.host.equals("github.com", ignoreCase = true)) return false
+        val normalized = "https://github.com${parsed.path}"
+        return normalized.startsWith(TRUSTED_ASSET_PREFIX) &&
+            normalized.endsWith(".apk", ignoreCase = true) &&
+            !normalized.contains("..")
+    }
+
+    internal fun isTrustedRedirectUrl(url: String): Boolean {
+        val parsed = parseSafeHttpsUrl(url) ?: return false
+        return parsed.host.lowercase() in TRUSTED_REDIRECT_HOSTS
+    }
+
+    internal fun sanitizeReleasePageUrl(candidate: String): String {
+        val parsed = parseSafeHttpsUrl(candidate.trim()) ?: return RELEASES_URL
+        if (!parsed.host.equals("github.com", ignoreCase = true)) return RELEASES_URL
+        val path = parsed.path.orEmpty()
+        if (!path.startsWith(TRUSTED_RELEASE_PAGE_PREFIX) || path.contains("..")) return RELEASES_URL
+        return candidate.trim()
+    }
+
+    internal fun readBoundedText(stream: java.io.InputStream, maxBytes: Int): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val n = stream.read(buf)
+            if (n <= 0) break
+            total += n
+            if (total > maxBytes) {
+                error("Phản hồi siêu dữ liệu phát hành vượt quá giới hạn cho phép.")
+            }
+            out.write(buf, 0, n)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    internal fun validateApkByteCount(bytes: Long) {
+        if (bytes > MAX_APK_BYTES) {
+            error("Tệp APK tải về vượt quá giới hạn kích thước cho phép (32 MiB).")
+        }
+    }
+
+    internal fun selectTrustedApkAsset(assets: List<Pair<String, String>>): String? {
+        val trusted = assets.filter { (name, url) ->
+            name.endsWith(".apk", ignoreCase = true) && isTrustedReleaseAssetUrl(url)
+        }
+        if (trusted.isEmpty()) return null
+        val preferred = trusted.firstOrNull { (name, _) ->
+            name.startsWith("eHutech-Pro-", ignoreCase = true) ||
+                name.startsWith("ehutech-pro-", ignoreCase = true)
+        }
+        return (preferred ?: trusted.first()).second
     }
 
     suspend fun checkLatest(): Result<AppUpdateInfo> = withContext(Dispatchers.IO) {
@@ -47,6 +113,7 @@ object GitHubUpdateChecker {
             try {
                 conn = (URL(LATEST_API).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
+                    instanceFollowRedirects = false
                     connectTimeout = 8_000
                     readTimeout = 10_000
                     setRequestProperty("Accept", "application/vnd.github+json")
@@ -54,7 +121,7 @@ object GitHubUpdateChecker {
                 }
                 code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                body = stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).use { r -> r.readText() } } ?: ""
+                body = stream?.use { readBoundedText(it, MAX_METADATA_BYTES) } ?: ""
             } finally {
                 conn?.disconnect()
             }
@@ -64,26 +131,25 @@ object GitHubUpdateChecker {
 
             val json = JSONObject(body)
             val tag = json.optString("tag_name", "").trim().removePrefix("v").removePrefix("V").trim()
-            val htmlUrl = json.optString("html_url", RELEASES_URL).ifBlank { RELEASES_URL }
+            val htmlUrl = sanitizeReleasePageUrl(json.optString("html_url", RELEASES_URL))
             val notes = json.optString("body", "").trim()
-            var apkUrl: String? = null
-            val assets = json.optJSONArray("assets")
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val a = assets.optJSONObject(i) ?: continue
-                    val name = a.optString("name", "")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        val candidate = a.optString("browser_download_url", "")
-                        if (candidate.isNotBlank() && isAllowedDownloadHost(candidate)) {
-                            apkUrl = candidate
-                            break
+            val assetPairs = buildList {
+                val assets = json.optJSONArray("assets")
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val a = assets.optJSONObject(i) ?: continue
+                        val name = a.optString("name", "")
+                        val url = a.optString("browser_download_url", "")
+                        if (name.isNotBlank() && url.isNotBlank()) {
+                            add(name to url)
                         }
                     }
                 }
             }
+            val apkUrl = selectTrustedApkAsset(assetPairs)
 
             val current = BuildConfig.VERSION_NAME
-            val hasUpdate = isNewerVersion(tag, current)
+            val hasUpdate = isNewerRelease(tag, notes, current, BuildConfig.VERSION_CODE)
             AppUpdateInfo(
                 currentVersion = current,
                 latestVersion = tag.ifBlank { current },
@@ -93,6 +159,33 @@ object GitHubUpdateChecker {
                 releasePageUrl = htmlUrl,
             )
         }
+    }
+
+    private val versionCodeRegex = Regex("(?i)\\bversionCode\\s*[:=]\\s*(\\d+)")
+
+    internal fun parseVersionCode(releaseNotes: String): Int? =
+        versionCodeRegex.find(releaseNotes)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it > 0 }
+
+    /**
+     * Monotonic release comparison:
+     * 1) If release metadata declares `versionCode: NNN`, compare strictly by monotonic code (`latestCode > currentCode`).
+     * 2) Fallback when metadata is absent: never offer legacy 2.x releases as newer to 1.0+ era builds (versionCode >= 277).
+     */
+    internal fun isNewerRelease(
+        latestTag: String,
+        latestNotes: String,
+        currentVersion: String,
+        currentVersionCode: Int,
+    ): Boolean {
+        val latestCode = parseVersionCode(latestNotes)
+        if (latestCode != null) {
+            return latestCode > currentVersionCode
+        }
+        val cleanLatest = latestTag.trim().removePrefix("v").removePrefix("V").trim()
+        if (currentVersionCode >= 277 && cleanLatest.startsWith("2.")) {
+            return false
+        }
+        return isNewerVersion(latestTag, currentVersion)
     }
 
     internal fun isNewerVersion(latest: String, current: String): Boolean {
@@ -122,8 +215,8 @@ object GitHubUpdateChecker {
         onProgress: (Int) -> Unit,
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
-            if (!isAllowedDownloadHost(downloadUrl)) {
-                error("Đường dẫn tải APK không hợp lệ.")
+            if (!isTrustedReleaseAssetUrl(downloadUrl)) {
+                error("Đường dẫn tải APK không thuộc bản phát hành chính thức của kho lưu trữ.")
             }
             var conn: HttpURLConnection? = null
             val dir = File(context.cacheDir, "exports").apply { mkdirs() }
@@ -131,13 +224,33 @@ object GitHubUpdateChecker {
             val outFile = File(dir, "ehutech_update.apk")
             if (partFile.exists()) partFile.delete()
             try {
-                conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    connectTimeout = 15_000
-                    readTimeout = 30_000
-                    setRequestProperty("User-Agent", "eHutechPro/${BuildConfig.VERSION_NAME}")
+                var currentUrl = downloadUrl
+                var redirects = 0
+                var code: Int
+                while (true) {
+                    conn?.disconnect()
+                    conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                        instanceFollowRedirects = false
+                        connectTimeout = 15_000
+                        readTimeout = 30_000
+                        setRequestProperty("User-Agent", "eHutechPro/${BuildConfig.VERSION_NAME}")
+                    }
+                    code = conn.responseCode
+                    if (code in 301..303 || code == 307 || code == 308) {
+                        val location = conn.getHeaderField("Location").orEmpty().trim()
+                        if (location.isBlank() || redirects >= MAX_REDIRECTS) {
+                            error("Chuyển hướng tải APK không hợp lệ.")
+                        }
+                        val resolved = URL(URL(currentUrl), location).toString()
+                        if (!isTrustedRedirectUrl(resolved)) {
+                            error("Từ chối chuyển hướng tải APK tới máy chủ không tin cậy.")
+                        }
+                        currentUrl = resolved
+                        redirects++
+                        continue
+                    }
+                    break
                 }
-                val code = conn.responseCode
                 if (code !in 200..299) {
                     error("Không tải được bản cập nhật ($code)")
                 }
@@ -146,6 +259,7 @@ object GitHubUpdateChecker {
                     error("Liên kết phát hành chưa đính kèm tệp APK.")
                 }
                 val total = conn.contentLengthLong
+                if (total > 0L) validateApkByteCount(total)
                 if (total <= 0L) onProgress(-1)
 
                 conn.inputStream.use { input ->
@@ -157,8 +271,9 @@ object GitHubUpdateChecker {
                             currentCoroutineContext().ensureActive()
                             val n = input.read(buf)
                             if (n <= 0) break
-                            output.write(buf, 0, n)
                             readTotal += n
+                            validateApkByteCount(readTotal)
+                            output.write(buf, 0, n)
                             if (total > 0) {
                                 val pct = ((readTotal * 100L) / total).toInt().coerceIn(0, 100)
                                 if (pct != lastPct) {
@@ -173,6 +288,12 @@ object GitHubUpdateChecker {
                 if (!partFile.renameTo(outFile)) {
                     partFile.copyTo(outFile, overwrite = true)
                     partFile.delete()
+                }
+                val verifyResult = ApkUpdateVerifier.verifyDownloadedApk(context, outFile)
+                if (verifyResult.isFailure) {
+                    outFile.delete()
+                    throw verifyResult.exceptionOrNull()
+                        ?: SecurityException("Tệp APK tải về không vượt qua kiểm tra chữ ký và siêu dữ liệu.")
                 }
                 onProgress(100)
                 outFile

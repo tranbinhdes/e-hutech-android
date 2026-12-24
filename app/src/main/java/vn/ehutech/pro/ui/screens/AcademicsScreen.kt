@@ -124,10 +124,10 @@ fun AcademicsScreen(
                 Text("Học tập & GPA", style = MaterialTheme.typography.headlineMedium)
                 if (state.academicsSubTab == AcademicsSubTab.GRADES && state.grades.isNotEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(7.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(7.dp))
                             .clickable(onClick = onExportGradesCsv),
                     ) {
                         Row(
@@ -148,7 +148,7 @@ fun AcademicsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -209,7 +209,7 @@ fun AcademicsScreen(
                             }
                             Spacer(Modifier.height(12.dp))
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 color = HutechColors.GoldDark.copy(alpha = 0.12f),
                                 border = BorderStroke(1.dp, HutechColors.GoldDark.copy(alpha = 0.3f)),
                             ) {
@@ -245,7 +245,7 @@ fun AcademicsScreen(
                                     label = { Text("GPA mục tiêu") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.weight(1f),
                                 )
                                 OutlinedTextField(
@@ -254,14 +254,14 @@ fun AcademicsScreen(
                                     label = { Text("TC còn lại") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                             Spacer(Modifier.height(10.dp))
                             val tint = if (whatIf.feasible) HutechColors.Emerald else HutechColors.Crimson
                             Surface(
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(8.dp),
                                 color = tint.copy(alpha = 0.12f),
                                 border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
                                 modifier = Modifier.fillMaxWidth(),
@@ -357,11 +357,11 @@ fun AcademicsScreen(
                             items(state.grades) { sem ->
                                 val active = sem.semesterKey == selectedGradeSemKey
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(7.dp),
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(7.dp))
                                         .clickable { selectedGradeSemKey = sem.semesterKey },
                                 ) {
                                     Text(
@@ -529,7 +529,7 @@ fun AcademicsScreen(
                                         else -> HutechColors.Emerald to "Đã vắng $absent buổi • Còn được nghỉ tối đa $remainingAllowed/$maxAllowedAbsent buổi (20%)"
                                     }
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(8.dp),
                                         color = warnColor.copy(alpha = 0.12f),
                                         border = BorderStroke(1.dp, warnColor.copy(alpha = 0.35f)),
                                         modifier = Modifier.fillMaxWidth(),
@@ -598,11 +598,11 @@ fun AcademicsScreen(
                                 items(state.semesters) { sem ->
                                     val active = sem.code == state.selectedSemesterCode
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = RoundedCornerShape(7.dp),
                                         color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                         border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(7.dp))
                                             .clickable { onSelectSemester(sem.code) },
                                     ) {
                                         Text(
@@ -683,14 +683,14 @@ fun AcademicsScreen(
                             placeholder = { Text("Hỏi khái niệm hoặc tìm trong tài liệu...") },
                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                             singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { showAddNoteBox = !showAddNoteBox },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -699,7 +699,7 @@ fun AcademicsScreen(
                             }
                             OutlinedButton(
                                 onClick = onImportStudyFile,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -715,7 +715,7 @@ fun AcademicsScreen(
                                 onValueChange = { newNoteSubject = it },
                                 label = { Text("Tên môn / Chương") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(8.dp))
@@ -725,7 +725,7 @@ fun AcademicsScreen(
                                 label = { Text("Nội dung lý thuyết") },
                                 minLines = 4,
                                 maxLines = 8,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(8.dp))
@@ -737,7 +737,7 @@ fun AcademicsScreen(
                                     showAddNoteBox = false
                                 },
                                 enabled = newNoteContent.isNotBlank(),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text("Lưu tài liệu", fontWeight = FontWeight.Bold)
@@ -843,8 +843,8 @@ private fun AcadSegButton(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(7.dp),
         color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
     ) {

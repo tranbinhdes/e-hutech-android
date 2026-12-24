@@ -270,7 +270,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun logoutAccount(username: String) {
         cancelDataJobs()
         vn.ehutech.pro.ui.screens.clearPortalSession()
-        vault.removeAccount(username)
+        val removedOk = runCatching { vault.removeAccount(username) }.isSuccess
+        if (!removedOk) {
+            _uiState.update {
+                it.copy(bannerMessage = "Không thể cập nhật kho mã hóa tài khoản. Vui lòng thử lại.")
+            }
+            return
+        }
         val active = vault.getActiveAccount()
         _uiState.update {
             it.copy(

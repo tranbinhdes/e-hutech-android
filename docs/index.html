@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>eHutech Pro 1.0 — Tiện ích cá nhân sinh viên HUTECH</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --ink: #0f172a;
+      --ink-2: #475569;
+      --primary: #0057d9;
+      --primary-hover: #0044ad;
+      --border: #cbd5e1;
+      --accent-soft: #eff6ff;
+      --warn-bg: #fffbeb;
+      --warn-border: #f59e0b;
+      --radius: 8px;
+      --radius-sm: 6px;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.55;
+      overflow-x: clip;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 28px 20px 56px; }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 28px 24px;
+      display: flex; flex-wrap: wrap; gap: 20px; align-items: center;
+    }
+    .hero img { height: 84px; width: auto; display: block; }
+    .hero-body { flex: 1 1 280px; }
+    .badge {
+      display: inline-block; font-size: 12px; font-weight: 700;
+      color: var(--primary); background: var(--accent-soft);
+      border: 1px solid #bfdbfe; border-radius: var(--radius-sm);
+      padding: 3px 8px; margin-bottom: 8px;
+    }
+    h1 { margin: 0 0 4px; font-size: 28px; line-height: 1.2; }
+    .slogan { margin: 0 0 8px; font-weight: 700; color: var(--primary); font-size: 15px; }
+    .sub { margin: 0 0 16px; color: var(--ink-2); font-size: 14px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-height: 44px; padding: 10px 16px;
+      border-radius: var(--radius-sm); font-weight: 700; font-size: 14px;
+      text-decoration: none; border: 1px solid var(--border);
+      color: var(--ink); background: var(--surface-alt);
+    }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px; margin-top: 20px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px 18px;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 16px; }
+    .card p, .card li { margin: 0; color: var(--ink-2); font-size: 14px; }
+    .card ul { margin: 6px 0 0; padding-left: 18px; }
+    .card li + li { margin-top: 4px; }
+    .notice {
+      margin-top: 20px; background: var(--warn-bg);
+      border: 1px solid var(--warn-border); border-radius: var(--radius);
+      padding: 16px 18px; font-size: 13.5px; color: #78350f;
+    }
+    .notice strong { color: #451a03; }
+    .showcase {
+      margin-top: 20px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px;
+    }
+    .showcase h2 { margin: 0 0 6px; font-size: 17px; }
+    .showcase .cap { margin: 0 0 14px; color: var(--ink-2); font-size: 13.5px; }
+    .showcase img {
+      width: 100%; height: auto; display: block;
+      border-radius: var(--radius-sm); border: 1px solid var(--border);
+    }
+    .shot-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px; margin-top: 14px;
+    }
+    .shot-grid figure { margin: 0; }
+    .shot-grid figcaption { margin-top: 6px; font-size: 12.5px; color: var(--ink-2); }
+    footer {
+      margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border);
+      color: var(--ink-2); font-size: 13px;
+    }
+    code {
+      background: var(--surface-alt); padding: 1px 5px;
+      border-radius: 4px; font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <img src="assets/hutech_logo_crest.png" alt="Biểu trưng HUTECH" />
+      <div class="hero-body">
+        <span class="badge">v1.0 · build 277 · Android 8.0+</span>
+        <h1>eHutech Pro 1.0</h1>
+        <p class="slogan">Tri thức - Đạo đức - Sáng tạo</p>
+        <p class="sub">Ứng dụng tiện ích cá nhân không chính thức dành cho sinh viên HUTECH — giao diện sáng gọn nhẹ, bo góc 4–8dp, mã hóa cục bộ trên thiết bị.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="https://github.com/tranbinhdes/e-hutech-android/releases/tag/v1.0">Tải APK v1.0 (GitHub Releases)</a>
+          <a class="btn" href="https://github.com/tranbinhdes/e-hutech-android">Mã nguồn &amp; Giấy phép MIT</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="notice" aria-label="Tuyên bố độc lập và miễn trừ trách nhiệm">
+      <strong>Tuyên bố độc lập &amp; Miễn trừ trách nhiệm:</strong>
+      eHutech Pro là phần mềm tiện ích cá nhân của <strong>Hira Takahashi</strong> (<code>© 2026 Hira Takahashi</code>),
+      không liên kết, không đại diện và không được bảo trợ bởi Trường Đại học Công nghệ TP.HCM (HUTECH).
+      Cổng thông tin chính thức của HUTECH là nguồn có giá trị pháp lý cuối cùng đối với thời khóa biểu, điểm số, học phí và thông báo.
+      Dữ liệu hiển thị có thể trễ, sai lệch hoặc tạm gián đoạn; ứng dụng được cung cấp nguyên trạng (<em>as-is</em>), không bảo đảm.
+    </section>
+
+    <section class="showcase" aria-label="Hình ảnh giới thiệu ứng dụng eHutech Pro 1.0">
+      <h2>Tổng quan giao diện eHutech Pro 1.0</h2>
+      <p class="cap">Cả 3 khung đều là ảnh chụp thực tế từ bản kiểm thử <code>1.0-brandqa</code>: màn hình Đăng nhập (<code>font 100%</code>), Trang chủ Bento (<code>HomeScreen</code>) và mục Giới thiệu &amp; Giấy phép ngoại tuyến (<code>UtilitiesScreen</code>) dùng dữ liệu giả lập, không chứa tài khoản hay dữ liệu thật.</p>
+      <img src="assets/ehutech-pro-1.0-showcase.png" alt="Bảng giới thiệu eHutech Pro 1.0 gồm 3 ảnh chụp thực tế từ bản 1.0-brandqa (Đăng nhập, Trang chủ dữ liệu giả lập và Giới thiệu/Giấy phép ngoại tuyến)" loading="lazy" />
+      <div class="shot-grid">
+        <figure>
+          <img src="assets/ehutech-pro-1.0-login-light.png" alt="Ảnh chụp thực tế màn hình đăng nhập eHutech Pro 1.0 chuẩn font 100%" loading="lazy" />
+          <figcaption>Ảnh thật (<code>1.0-brandqa</code>): Đăng nhập chuẩn <code>font 100%</code>, biểu trưng HUTECH trong suốt.</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/ehutech-pro-1.0-login-font200.png" alt="Ảnh chụp thực tế màn hình đăng nhập eHutech Pro 1.0 ở mức phóng to chữ 200%" loading="lazy" />
+          <figcaption>Ảnh thật (<code>1.0-brandqa</code>): Trợ năng chữ lớn <code>font 200%</code>, không tràn hay cắt chữ.</figcaption>
+        </figure>
+        <figure>
+          <img src="assets/ehutech-pro-1.0-adaptive-icon.png" alt="Biểu tượng thích ứng eHutech Pro 1.0 trên 3 mặt nạ Android: Tròn, Squircle và Bo góc" loading="lazy" />
+          <figcaption>Minh họa mô phỏng mặt nạ thích ứng Android chuẩn vùng an toàn <code>66/108</code> (0 pixel bị cắt, dựng từ <code>ic_launcher_foreground.png</code>).</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <h2>Tính năng hiện có</h2>
+        <ul>
+          <li>Trang chủ Bento: đếm ngược tiết học, lịch thi 14 ngày, GPA và lối tắt cổng HUTECH.</li>
+          <li>Thẻ sinh viên &amp; mã QR MSSV chuẩn ISO ngoại tuyến (ZXing Core).</li>
+          <li>Thời khóa biểu tuần/học kỳ, xuất <code>.ics</code> và bảng điểm <code>.csv</code>.</li>
+          <li>Điểm danh QR/mã 4 số, ghi chú học tập &amp; minh chứng SV5T cục bộ.</li>
+        </ul>
+      </article>
+      <article class="card">
+        <h2>Quyền riêng tư (theo mã nguồn)</h2>
+        <p>Lần ghi hồ sơ tài khoản mới (<code>accounts_enc</code>) bắt buộc mã hóa bằng Android Keystore / AES-256-GCM (<em>fail-closed</em>, không ghi Base64 fallback); dữ liệu Base64 cũ (nếu có) chỉ được nâng cấp khi mã hóa và ghi thành công, nếu thất bại bản cũ vẫn được giữ và khóa thao tác ghi để tránh mất dữ liệu; tên tài khoản đang dùng và cache thời khóa biểu/điểm số/ghi chú/minh chứng SV5T lưu riêng trong ứng dụng, không được mã hóa riêng. Khi bật thông báo tin mới, <code>ReminderReceiver</code> kiểm tra tin công khai cổng HUTECH ở nền; không có máy chủ trung gian hay telemetry bên thứ ba.</p>
+      </article>
+      <article class="card">
+        <h2>Cài đặt &amp; Nâng cấp từ v2.7.x</h2>
+        <p>Tải <code>eHutech-Pro-v1.0.apk</code> và cài trực tiếp đè lên bản cũ (cùng gói <code>vn.ehutech.pro</code>, cùng chứng chỉ ký, <code>versionCode = 277 &gt; 276</code>). Bản <code>v2.7.6</code> cũ không tự báo cập nhật sang <code>v1.0</code> nên cần cài thủ công 1 lần; từ <code>v1.0</code> trở đi trình cập nhật so sánh theo <code>versionCode</code> đơn điệu.</p>
+      </article>
+    </section>
+
+    <footer>
+      <p><strong>Bản quyền phần mềm:</strong> © 2026 Hira Takahashi · Giấy phép <code>SPDX: MIT</code> (chỉ áp dụng cho mã nguồn gốc của eHutech Pro).</p>
+      <p><strong>Quyền riêng của HUTECH &amp; Bên thứ ba:</strong> Tên gọi, biểu trưng và khẩu hiệu <em>“Tri thức - Đạo đức - Sáng tạo”</em> thuộc quyền sở hữu của Trường Đại học Công nghệ TP.HCM (HUTECH), không thuộc giấy phép MIT. Các thư viện AndroidX, Jetpack Compose, Material 3, Kotlin/Coroutines và ZXing Core 3.5.3 sử dụng theo giấy phép gốc <a href="https://github.com/tranbinhdes/e-hutech-android/blob/main/APACHE-2.0.txt">Apache License 2.0</a> (nhúng toàn văn ngoại tuyến trong APK cùng <code>LICENSE</code> và <code>NOTICE</code>).</p>
+    </footer>
+  </main>
+</body>
+</html>

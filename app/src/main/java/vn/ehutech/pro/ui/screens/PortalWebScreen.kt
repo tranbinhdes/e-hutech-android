@@ -28,30 +28,33 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Computer
@@ -62,7 +65,9 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -73,14 +78,18 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,7 +97,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,19 +112,11 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import vn.ehutech.pro.data.local.Sv5tPhotoStore
 import vn.ehutech.pro.data.model.Sv5tEvidence
+import vn.ehutech.pro.domain.BookExcerptSummary
+import vn.ehutech.pro.domain.InitialUrlLoadTracker
+import vn.ehutech.pro.domain.PortalUiLayoutPolicy
 import vn.ehutech.pro.ui.theme.HutechColors
 import java.io.File
-
-private data class PortalTab(val label: String, val url: String, val matchHost: String)
-
-private val PORTAL_TABS = listOf(
-    PortalTab("LMS", "https://lms.hutech.edu.vn", "lms.hutech.edu.vn"),
-    PortalTab("Thư viện", "https://lib.hutech.edu.vn", "lib.hutech.edu.vn"),
-    PortalTab("Workspace", "https://sinhvien.hutech.edu.vn/workspace", "sinhvien.hutech.edu.vn"),
-    PortalTab("Học phí", "https://hocvudientu.hutech.edu.vn", "hocvudientu.hutech.edu.vn"),
-    PortalTab("ĐKHP", "https://hocvudientu.hutech.edu.vn", "hocvudientu.hutech.edu.vn"),
-    PortalTab("SSO", "https://sso.hutech.edu.vn/", "sso.hutech.edu.vn"),
-)
 
 private val STUDY_CONTENT_REGEX = Regex("(course|book|doc|chapter|lesson|module|resource|page|lecture|tailieu|bai-giang)")
 
@@ -159,7 +163,7 @@ fun InAppPortalScreen(
     username: String,
     password: String,
     sv5tEvidences: List<Sv5tEvidence> = emptyList(),
-    onAutoSaveTheory: (String, String) -> Unit,
+    onAutoSaveTheory: suspend (String, String) -> vn.ehutech.pro.ui.StudyNoteActionResult,
     onOpenStudentQr: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -170,14 +174,20 @@ fun InAppPortalScreen(
     var activeUrl by remember(initialUrl) { mutableStateOf(initialUrl) }
     var progress by remember { mutableIntStateOf(0) }
     var canGoForward by remember { mutableStateOf(false) }
-    var useDesktopMode by remember { mutableStateOf(true) }
+    var useDesktopMode by remember { mutableStateOf(PortalUiLayoutPolicy.DEFAULT_DESKTOP_MODE) }
     var forceDarkCss by remember { mutableStateOf(false) }
     var showMenu by remember { mutableStateOf(false) }
+    var showPortalSelector by remember { mutableStateOf(false) }
+    var showBookSummary by remember { mutableStateOf(false) }
+    var clearHistoryOnNextFinish by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val initialUrlTracker = remember { InitialUrlLoadTracker() }
     val autoLoginSubmittedAt = remember { mutableMapOf<String, Long>() }
     val extractedUrls = remember { mutableSetOf<String>() }
+    val attemptedNoteSaveUrls=remember{mutableSetOf<String>()}
+    val noteScope=rememberCoroutineScope()
     var fileUploadCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var pendingFileMimeTypes by remember { mutableStateOf<Array<String>>(arrayOf("*/*")) }
     var pendingFileMulti by remember { mutableStateOf(false) }
@@ -199,13 +209,24 @@ fun InAppPortalScreen(
         fileUploadCallback = null
     }
 
-    val activeUri = remember(activeUrl) { runCatching { Uri.parse(activeUrl) }.getOrNull() }
-    val activeHost = activeUri?.host?.lowercase().orEmpty()
-    val tabListState = rememberLazyListState()
+    val activeTabId = remember(activeUrl) { PortalUiLayoutPolicy.resolveActiveTabId(activeUrl) }
+    fun selectPortal(id: String, openHome: Boolean = false) {
+        val tab = PortalUiLayoutPolicy.PORTAL_TABS.firstOrNull { it.id == id } ?: return
+        val wv = webViewRef ?: return
+        if (!openHome && PortalUiLayoutPolicy.resolveActiveTabId(activeUrl) == id) return
+        loadError = null
+        clearHistoryOnNextFinish = true
+        activeUrl = tab.url
+        wv.loadUrl(tab.url)
+    }
 
-    LaunchedEffect(activeHost) {
-        val idx = PORTAL_TABS.indexOfFirst { it.matchHost == activeHost }
-        if (idx >= 0) tabListState.animateScrollToItem(idx)
+    LaunchedEffect(initialUrl, webViewRef) {
+        val wv = webViewRef ?: return@LaunchedEffect
+        if (initialUrlTracker.shouldLoadInEffect(wv, initialUrl)) {
+            loadError = null
+            activeUrl = initialUrl
+            wv.loadUrl(initialUrl)
+        }
     }
 
     // Chỉ áp lại CSS khi người dùng đổi tùy chọn Nền tối/Nền gốc (không chạy mỗi nhịp progress!)
@@ -233,88 +254,67 @@ fun InAppPortalScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .imePadding(),
     ) {
         // 1. Thanh App Bar siêu gọn 1 hàng (cảm giác app native, không giống trình duyệt)
-        val currentPortalLabel = remember(activeHost) {
-            PORTAL_TABS.firstOrNull { it.matchHost == activeHost }?.label ?: "HUTECH"
+        val currentPortalLabel = remember(activeTabId) {
+            PortalUiLayoutPolicy.PORTAL_TABS.firstOrNull { it.id == activeTabId }?.label ?: "HUTECH"
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
-                onClick = {
-                    val wv = webViewRef
-                    if (wv != null && wv.canGoBack()) wv.goBack() else onClose()
-                },
-                modifier = Modifier.size(38.dp),
+                onClick = onClose,
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Quay lại",
+                    contentDescription = "Về ứng dụng",
                     tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.size(21.dp),
                 )
             }
 
-            // Dải chuyển cổng nằm gọn ngay trong thanh trên cùng (như tab app native)
-            LazyRow(
-                state = tabListState,
+            Text(
+                text = currentPortalLabel,
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                items(PORTAL_TABS) { tab ->
-                    val selected = activeHost == tab.matchHost
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                loadError = null
-                                activeUrl = tab.url
-                                webViewRef?.loadUrl(tab.url)
-                            },
-                    ) {
-                        Text(
-                            text = tab.label,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 12.sp,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-            }
-
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier
-                    .padding(start = 4.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onOpenStudentQr),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Icon(Icons.Rounded.Badge, contentDescription = null, tint = HutechColors.GoldDark, modifier = Modifier.size(14.dp))
-                    Text("QR", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                }
-            }
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
 
             Box {
-                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = { showMenu = true }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = "Tùy chọn $currentPortalLabel", modifier = Modifier.size(20.dp))
                 }
                 DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Trang chính $currentPortalLabel") },
+                        enabled = activeTabId != null,
+                        onClick = {
+                            showMenu = false
+                            activeTabId?.let { selectPortal(it, openHome = true) }
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Mã QR sinh viên") },
+                        onClick = {
+                            showMenu = false
+                            onOpenStudentQr()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Tóm tắt đoạn trích sách") },
+                        onClick = {
+                            showMenu = false
+                            showBookSummary = true
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text("Tải lại trang") },
                         leadingIcon = { Icon(Icons.Rounded.Refresh, contentDescription = null) },
@@ -378,14 +378,51 @@ fun InAppPortalScreen(
                             Toast.makeText(context, "Đã làm mới phiên web", Toast.LENGTH_SHORT).show()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Thoát về Trang chủ") },
-                        leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
-                        onClick = {
-                            showMenu = false
-                            onClose()
-                        },
-                    )
+                }
+            }
+            IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Rounded.Close, contentDescription = "Thoát về Trang chủ")
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                onClick = { selectPortal("lms") },
+                modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(6.dp),
+            ) {
+                Text("LMS", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                OutlinedButton(
+                    onClick = { showPortalSelector = true },
+                    modifier = Modifier.fillMaxWidth().fillMaxHeight().heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                    shape = RoundedCornerShape(6.dp),
+                ) {
+                    Text("Cổng khác", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                }
+                DropdownMenu(
+                    expanded = showPortalSelector,
+                    onDismissRequest = { showPortalSelector = false },
+                ) {
+                    PortalUiLayoutPolicy.PORTAL_TABS.filter { it.id != "lms" }.forEach { tab ->
+                        DropdownMenuItem(
+                            text = { Text(tab.label) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = {
+                                showPortalSelector = false
+                                selectPortal(tab.id)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -400,6 +437,7 @@ fun InAppPortalScreen(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 onRelease = { wv ->
+                    initialUrlTracker.onViewReleased(wv)
                     fileUploadCallback?.onReceiveValue(null)
                     fileUploadCallback = null
                     runCatching {
@@ -550,6 +588,10 @@ fun InAppPortalScreen(
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
+                                if (clearHistoryOnNextFinish) {
+                                    clearHistoryOnNextFinish = false
+                                    view?.clearHistory()
+                                }
                                 if (!url.isNullOrBlank()) activeUrl = url
                                 canGoForward = view?.canGoForward() == true
                                 CookieManager.getInstance().flush()
@@ -561,7 +603,7 @@ fun InAppPortalScreen(
                                 val path = uri?.path?.lowercase().orEmpty()
                                 val cleanUrl = url.orEmpty()
                                 val looksLikeStudyContent = STUDY_CONTENT_REGEX.containsMatchIn(path)
-                                if ((host == "lms.hutech.edu.vn" || host == "lib.hutech.edu.vn") && looksLikeStudyContent && cleanUrl !in extractedUrls) {
+                                if ((host == "lms.hutech.edu.vn" || host == "lib.hutech.edu.vn") && looksLikeStudyContent && cleanUrl !in extractedUrls && cleanUrl !in attemptedNoteSaveUrls) {
                                     view?.evaluateJavascript(buildAutoExtractTheoryJs()) { raw ->
                                         if (!raw.isNullOrBlank() && raw != "null") {
                                             runCatching {
@@ -571,8 +613,10 @@ fun InAppPortalScreen(
                                                     val title = obj.optString("title").trim()
                                                     val text = obj.optString("text").trim()
                                                     if (title.isNotBlank() && text.length >= 220) {
-                                                        extractedUrls.add(cleanUrl)
-                                                        onAutoSaveTheory(title, text.take(15_000))
+                                                        if(attemptedNoteSaveUrls.add(cleanUrl))noteScope.launch {
+                                                            if(onAutoSaveTheory(title,text.take(15_000))==vn.ehutech.pro.ui.StudyNoteActionResult.SAVED)
+                                                                extractedUrls.add(cleanUrl)
+                                                        }
                                                     }
                                                 }
                                             }
@@ -613,8 +657,9 @@ fun InAppPortalScreen(
                             }
                         }
 
+                        initialUrlTracker.recordFactoryLoad(this, initialUrl)
                         webViewRef = this
-                        loadUrl(initialUrl)
+                        if (initialUrl.isNotBlank()) loadUrl(initialUrl)
                     }
                 },
             )
@@ -639,9 +684,10 @@ fun InAppPortalScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(28.dp),
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.Top,
                     ) {
                         Icon(
                             Icons.Rounded.CloudOff,
@@ -663,13 +709,14 @@ fun InAppPortalScreen(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(20.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
                                     loadError = null
                                     webViewRef?.reload()
                                 },
                                 shape = RoundedCornerShape(7.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) {
                                 Text("Thử lại", fontWeight = FontWeight.Bold)
                             }
@@ -678,6 +725,7 @@ fun InAppPortalScreen(
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(activeUrl))) }
                                 },
                                 shape = RoundedCornerShape(7.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) {
                                 Text("Mở trình duyệt")
                             }
@@ -792,6 +840,196 @@ fun InAppPortalScreen(
             }
         }
     }
+
+    if (showBookSummary) {
+        BookExcerptSummaryDialog(onClose = { showBookSummary = false })
+    }
+}
+
+@Composable
+private fun BookExcerptSummaryDialog(
+    onClose: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val cfg = LocalConfiguration.current
+    val staged = cfg.fontScale > 1.3f
+    val bodyMax = (cfg.screenHeightDp * 0.56f).coerceAtLeast(180f).dp
+
+    var step by remember { mutableIntStateOf(0) }
+    var book by remember { mutableStateOf("") }
+    var chapter by remember { mutableStateOf("") }
+    var pages by remember { mutableStateOf("") }
+    var excerpt by remember { mutableStateOf("") }
+    var allowed by remember { mutableStateOf(false) }
+    var warning by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf<BookExcerptSummary.Draft?>(null) }
+    var copied by remember { mutableStateOf(false) }
+
+    val bookTooLong = book.trim().length > 180
+    val chapterTooLong = chapter.trim().length > 180
+    val pagesTooLong = pages.trim().length > 180
+    val overLimit = excerpt.length > BookExcerptSummary.MAX_EXCERPT_CHARS
+    fun inputAccepted(): Boolean = !bookTooLong && !chapterTooLong && !pagesTooLong && !overLimit
+    fun invalidatePreview() {
+        preview = null
+        copied = false
+        warning = null
+    }
+
+    val previewAction: @Composable () -> Unit = {
+        Button(
+            onClick = {
+                invalidatePreview()
+                if (!allowed || !inputAccepted()) return@Button
+                preview = BookExcerptSummary.prepare(
+                    input = BookExcerptSummary.Input.USER_PROVIDED_TEXT,
+                    confirmedAllowedToCopy = allowed,
+                    citation = BookExcerptSummary.Citation(book, chapter, pages),
+                    excerpt = excerpt,
+                )
+                if (preview != null && staged) step = 3
+                if (preview == null) warning = "Chưa đủ thông tin hoặc câu hoàn chỉnh. Kiểm tra tên sách và đoạn trích."
+            },
+            enabled = allowed && book.isNotBlank() && excerpt.isNotBlank() && inputAccepted(),
+            modifier = (if (staged) Modifier else Modifier.fillMaxWidth()).heightIn(min = 48.dp),
+            shape = RoundedCornerShape(6.dp),
+        ) { Text("Xem ý chính", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+    }
+
+    val copyAction: @Composable (BookExcerptSummary.Draft, String) -> Unit = { draft, copyText ->
+        OutlinedButton(
+            onClick = {
+                if (preview !== draft || !allowed || !inputAccepted()) return@OutlinedButton
+                copied = false
+                warning = null
+                runCatching {
+                    clipboard.setText(AnnotatedString(copyText))
+                }.onSuccess { copied = true }
+                    .onFailure { warning = "Không sao chép được. Hãy thử lại." }
+            },
+            modifier = (if (staged) Modifier else Modifier.fillMaxWidth()).heightIn(min = 48.dp),
+            shape = RoundedCornerShape(6.dp),
+        ) { Text("Sao chép", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        shape = RoundedCornerShape(8.dp),
+        title = {
+            Text(
+                if (!staged) "Tóm tắt sách"
+                else listOf("1/4 · Nguồn", "2/4 · Đoạn trích", "3/4 · Quyền sao chép", "4/4 · Xem trước")[step],
+            )
+        },
+        text = {
+            androidx.compose.runtime.key(if (staged) step else -1) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = bodyMax)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!staged || step == 0) {
+                        Text("Dán đoạn được phép sao chép (không tự trích PDF).")
+                        OutlinedTextField(
+                            value = book,
+                            onValueChange = { book = it; invalidatePreview() },
+                            label = { Text("Tên sách") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (bookTooLong) Text("Tên sách tối đa 180 ký tự.", color = MaterialTheme.colorScheme.error)
+                        OutlinedTextField(
+                            value = chapter,
+                            onValueChange = { chapter = it; invalidatePreview() },
+                            label = { Text("Chương/mục (tùy chọn)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (chapterTooLong) Text("Chương/mục tối đa 180 ký tự.", color = MaterialTheme.colorScheme.error)
+                        OutlinedTextField(
+                            value = pages,
+                            onValueChange = { pages = it; invalidatePreview() },
+                            label = { Text("Trang (tùy chọn)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (pagesTooLong) Text("Trang tối đa 180 ký tự.", color = MaterialTheme.colorScheme.error)
+                    }
+                    if (!staged || step == 1) {
+                        OutlinedTextField(
+                            value = excerpt,
+                            onValueChange = { excerpt = it; invalidatePreview() },
+                            label = { Text("Đoạn trích (tối đa 12.000 ký tự)") },
+                            minLines = 3,
+                            maxLines = 6,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (overLimit) {
+                            Text("Đoạn trích vượt 12.000 ký tự, hãy rút gọn bớt.", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    if (!staged || step == 2) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = allowed,
+                                onCheckedChange = { allowed = it; invalidatePreview() },
+                            )
+                            Text("Tôi được phép sao chép đoạn và nguồn đang nhập.")
+                        }
+                        if (!staged) previewAction()
+                    }
+                    warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (!staged || step == 3) {
+                        preview?.let { draft ->
+                            val copyText = draft.subject + "\n\n" + draft.content
+                            Text(copyText)
+                            if (!staged) copyAction(draft, copyText)
+                            if (copied) Text("Đã sao chép vào bộ nhớ tạm.")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!staged) {
+                TextButton(
+                    onClick = onClose,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(6.dp),
+                ) { Text("Đóng") }
+            } else {
+                when (step) {
+                    0, 1 -> TextButton(
+                        onClick = { step++ },
+                        enabled = if (step == 0) book.isNotBlank() && !bookTooLong && !chapterTooLong && !pagesTooLong
+                        else excerpt.isNotBlank() && !overLimit,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(6.dp),
+                    ) { Text("Tiếp") }
+                    2 -> previewAction()
+                    else -> preview?.let { draft -> copyAction(draft, draft.subject + "\n\n" + draft.content) }
+                }
+            }
+        },
+        dismissButton = if (!staged) null else ({
+            Row {
+                if (step > 0) {
+                    TextButton(
+                        onClick = { step-- },
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        shape = RoundedCornerShape(6.dp),
+                    ) { Text("Lùi") }
+                }
+                TextButton(
+                    onClick = onClose,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    shape = RoundedCornerShape(6.dp),
+                ) { Text("Đóng") }
+            }
+        }),
+    )
 }
 
 private fun resolveAcceptMimeTypes(acceptTypes: Array<String>?): Array<String> {
@@ -824,9 +1062,7 @@ private fun buildUnifiedThemeJs(forceDarkCss: Boolean): String {
     }
 
     val css = """
-        * { -webkit-tap-highlight-color: transparent; }
         html, body { -webkit-overflow-scrolling: touch; overscroll-behavior-y: contain; }
-        ::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }
         img, video { max-width: 100%; height: auto; }
         .table-responsive { overflow-x: auto; -webkit-overflow-scrolling: touch; }
         $darkExtra

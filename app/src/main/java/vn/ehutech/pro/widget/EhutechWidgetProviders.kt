@@ -18,14 +18,8 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import vn.ehutech.pro.MainActivity
 import vn.ehutech.pro.R
 import vn.ehutech.pro.data.local.CryptoVault
-import vn.ehutech.pro.data.model.ExamItem
-import vn.ehutech.pro.data.model.ScheduleSession
 import vn.ehutech.pro.data.repository.HutechRepository
-import vn.ehutech.pro.domain.AcademicAnalyzer
-import java.time.Duration
 import java.time.LocalDateTime
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 
 enum class WidgetTier { SMALL, MEDIUM, LARGE }
 
@@ -58,9 +52,6 @@ object EhutechWidgetUpdater {
     const val ACTION_SCAN_QR_DIRECT = "scan_qr_direct"
     const val ACTION_OPEN_TKB = "open_tkb"
 
-    private val dateFmt = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-    private val shortDateFmt = DateTimeFormatter.ofPattern("dd/MM")
-    private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
     @Volatile
     private var cachedQrKey: String? = null
@@ -80,21 +71,6 @@ object EhutechWidgetUpdater {
             if (largeIds.isNotEmpty()) updateWidgets(context, mgr, largeIds, WidgetTier.LARGE)
         }
     }
-
-    private data class WidgetSnapshot(
-        val badge: String,
-        val subject: String,
-        val timeRoom: String,
-        val timeRoomCompact: String,
-        val lecturerLine: String,
-        val countShort: String,
-        val countFull: String,
-        val linesHeader: String,
-        val todayLinesShort: String,
-        val todayLinesFull: String,
-        val nextExamLine: String,
-        val mssv: String,
-    )
 
     private fun buildSnapshot(context: Context): WidgetSnapshot {
         val vault = CryptoVault(context)
@@ -116,85 +92,9 @@ object EhutechWidgetUpdater {
             )
         }
         val repo = HutechRepository(vault)
-        val allSessions = repo.loadCachedSchedule(acc)
-        val allExams = repo.loadCachedExams(acc)
-
-        val now = LocalDateTime.now()
-        val today = now.toLocalDate()
-        val todayStr = today.format(dateFmt)
-        val tomorrowStr = today.plusDays(1).format(dateFmt)
-        val dayName = AcademicAnalyzer.dayLabel(if (today.dayOfWeek.value == 7) 8 else today.dayOfWeek.value + 1)
-
-        val todaySessions = allSessions.filter { it.dateStr == todayStr }.sortedBy { it.startPeriod }
-        val tomorrowSessions = allSessions.filter { it.dateStr == tomorrowStr }.sortedBy { it.startPeriod }
-
-        var badge = if (todaySessions.isNotEmpty()) "HOÀN THÀNH" else "HÔM NAY"
-        var nextSession: ScheduleSession? = null
-        for (s in todaySessions) {
-            val start = runCatching { LocalDateTime.of(today, LocalTime.parse(s.startTime.take(5), timeFmt)) }.getOrNull() ?: continue
-            val end = runCatching { LocalDateTime.of(today, LocalTime.parse(s.endTime.take(5), timeFmt)) }.getOrNull() ?: continue
-            if (now.isBefore(start)) {
-                val mins = Duration.between(now, start).toMinutes()
-                badge = if (mins >= 60) "SAU ${mins / 60}G ${mins % 60}P" else "SAU ${mins}P"
-                nextSession = s
-                break
-            }
-            if (!now.isAfter(end)) {
-                badge = "ĐANG HỌC"
-                nextSession = s
-                break
-            }
-        }
-        if (nextSession == null && tomorrowSessions.isNotEmpty()) {
-            nextSession = tomorrowSessions.first()
-            badge = "NGÀY MAI • ${AcademicAnalyzer.dayLabel(nextSession.dayOfWeek).uppercase()}"
-        }
-
-        val subject = nextSession?.subjectName ?: if (todaySessions.isNotEmpty()) "Đã học xong hôm nay" else "Hôm nay không có tiết"
-        val timeRoom = nextSession?.let { "${it.startTime}–${it.endTime} • ${it.room}" } ?: "Nhấn để mở Thời khóa biểu"
-        val timeRoomCompact = nextSession?.let { "${it.startTime} • ${it.room}" } ?: "Mở Thời khóa biểu"
-        val lecturerLine = nextSession?.lecturer?.takeIf { it.isNotBlank() && it != "—" }?.let { "GV: $it" }.orEmpty()
-        val countShort = "${todaySessions.size} buổi"
-        val countFull = "$dayName, ${today.format(shortDateFmt)} • ${todaySessions.size} buổi"
-
-        val linesHeader = when {
-            todaySessions.isNotEmpty() -> "LỊCH HÔM NAY (${todaySessions.size} BUỔI)"
-            tomorrowSessions.isNotEmpty() -> "LỊCH NGÀY MAI (${tomorrowSessions.size} BUỔI)"
-            else -> "LỊCH TRONG NGÀY"
-        }
-
-        fun formatLines(maxItems: Int): String = when {
-            todaySessions.isNotEmpty() -> todaySessions.take(maxItems).joinToString("\n") { s ->
-                "• ${s.startTime}–${s.endTime} | ${s.room} • ${s.subjectName}"
-            }
-            tomorrowSessions.isNotEmpty() -> tomorrowSessions.take(maxItems).joinToString("\n") { s ->
-                "• ${s.startTime}–${s.endTime} | ${s.room} • ${s.subjectName}"
-            }
-            else -> "Hôm nay và ngày mai đều trống lịch học."
-        }
-
-        val upcomingExam: ExamItem? = allExams
-            .filter { it.daysUntil != null && it.daysUntil >= 0 }
-            .minByOrNull { it.daysUntil ?: Long.MAX_VALUE }
-        val examLine = upcomingExam?.let { ex ->
-            val d = ex.daysUntil ?: 0L
-            val whenStr = if (d == 0L) "Hôm nay" else "Còn ${d} ngày"
-            "Thi gần nhất: ${ex.subjectName} ($whenStr • ${ex.examDate})"
-        }.orEmpty()
-
-        return WidgetSnapshot(
-            badge = badge,
-            subject = subject,
-            timeRoom = timeRoom,
-            timeRoomCompact = timeRoomCompact,
-            lecturerLine = lecturerLine,
-            countShort = countShort,
-            countFull = countFull,
-            linesHeader = linesHeader,
-            todayLinesShort = formatLines(4),
-            todayLinesFull = formatLines(7),
-            nextExamLine = examLine,
-            mssv = acc.username.trim(),
+        return WidgetCachePresentation.build(
+            repo.loadCachedScheduleState(acc), repo.loadCachedExamsState(acc),
+            LocalDateTime.now(), acc.username.trim(),
         )
     }
 

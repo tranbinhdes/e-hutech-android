@@ -1,6 +1,13 @@
 package vn.ehutech.pro.data.remote
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
+import kotlin.coroutines.coroutineContext
+import org.jsoup.Jsoup
+import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import kotlinx.coroutines.withContext
 import vn.ehutech.pro.data.model.PortalNotice
 import java.io.BufferedReader
@@ -24,14 +31,17 @@ data class PortalSource(
 class HutechPortalClient {
 
     private val memoryCache = ConcurrentHashMap<String, Pair<Long, List<PortalNotice>>>()
+    private val foreground = NoticeForegroundFence<PortalSource, List<PortalNotice>>()
 
     suspend fun fetchNotices(
         categoryKey: String,
         forceRefresh: Boolean = false,
         customSource: PortalSource? = null,
+        includePublicationDates: Boolean = false,
     ): List<PortalNotice> =
         withContext(Dispatchers.IO) {
             val source = customSource ?: SOURCES.firstOrNull { it.key == categoryKey } ?: SOURCES.first()
+            if (includePublicationDates) return@withContext fetchForeground(source, forceRefresh)
             val cacheKey = source.url
             val now = System.currentTimeMillis()
             if (!forceRefresh) {
@@ -93,20 +103,111 @@ class HutechPortalClient {
                 else -> "https://www.hutech.edu.vn/$rawHref"
             }
             if (!seen.add(fullUrl)) continue
-
-            val dateMatch = DATE_REGEX.find(rawText)
             list.add(
                 PortalNotice(
                     categoryKey = source.key,
                     categoryName = source.name,
                     title = rawText,
                     url = fullUrl,
-                    dateStr = dateMatch?.groupValues?.getOrNull(1) ?: "",
+                    dateStr = DATE_REGEX.find(rawText)?.groupValues?.getOrNull(1) ?: "",
                 ),
             )
             if (list.size >= 15) break
         }
         return list
+    }
+
+    // Foreground caller path only; the background ReminderReceiver keeps the old list scan.
+    private suspend fun fetchForeground(source: PortalSource, force: Boolean): List<PortalNotice> {
+        val context = coroutineContext
+        val ticket = foreground.begin(source) { context.ensureActive() }
+        fun checkOwner() {
+            context.ensureActive()
+            if (!foreground.owns(ticket)) throw CancellationException("Notice request replaced")
+        }
+        checkOwner()
+        if (!NoticePublicationDate.sourceUrl(source.key, source.url, source.pathFilter))
+            return emptyList()
+        if (!force) foreground.cached(ticket, System.nanoTime())?.let {
+            checkOwner()
+            return it
+        }
+        val listDeadline = System.nanoTime() + 4_000_000_000L
+        val html = completeHtml(source.url, 524288, listDeadline, ::checkOwner)
+        checkOwner()
+        if (html == null) return fallbackNotices(source)
+        val base = parseForegroundList(html, source)
+        val detailDeadline = System.nanoTime() + 4_000_000_000L
+        val enriched = base.map { item ->
+            checkOwner()
+            if (System.nanoTime() >= detailDeadline) item else {
+                val body = completeHtml(item.url, 262144, detailDeadline, ::checkOwner)
+                checkOwner()
+                val date = body?.let { NoticePublicationDate.fromDetail(it, item.title) }
+                if (date == null) item else item.copy(dateStr = date)
+            }
+        }
+        checkOwner()
+        val result = NoticePublicationDate.ordered(enriched)
+        if (result.isEmpty()) return fallbackNotices(source)
+        // Only the current ticket can publish. A timed-out detail stays explicitly unknown.
+        if (!foreground.publish(ticket, System.nanoTime(), result, ::checkOwner))
+            throw CancellationException("Notice request replaced")
+        try { checkOwner() } catch (e: CancellationException) {
+            foreground.discard(ticket)
+            throw e
+        }
+        return result
+    }
+
+    private fun parseForegroundList(html: String, source: PortalSource): List<PortalNotice> {
+        val seen = HashSet<String>()
+        val result = mutableListOf<PortalNotice>()
+        for (a in Jsoup.parse(html).select("a[href]")) {
+            val label = NoticePublicationDate.listAnchorTitle(a) ?: continue
+            val url = runCatching { URI(source.url).resolve(a.attr("href")).toString() }.getOrNull() ?: continue
+            if (!NoticePublicationDate.articleUrl(url, source.pathFilter) || !seen.add(url)) continue
+            result.add(PortalNotice(source.key, source.name, label, url, NoticePublicationDate.UNKNOWN))
+            if (result.size >= 15) break
+        }
+        return result
+    }
+
+    // Soft elapsed budget + per-operation timeout; blocking DNS/IO may finish later, never publish late bytes.
+    private fun completeHtml(url: String, cap: Int, deadline: Long, checkOwner: () -> Unit): String? {
+        fun live(): Boolean { checkOwner(); return System.nanoTime() < deadline }
+        if (!live()) return null
+        var conn: HttpURLConnection? = null
+        try {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = false
+                connectTimeout = 800
+                readTimeout = 800
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/128.0 Mobile Safari/537.36")
+            }
+            if (!live()) return null
+            val code = conn.responseCode
+            if (!live() || code != 200) return null
+            if (conn.contentType.orEmpty().substringBefore(';').trim().lowercase(java.util.Locale.ROOT) != "text/html") return null
+            if (!live()) return null
+            val bytes = conn.inputStream.use {
+                if (!live()) return null
+                NoticePublicationDate.readComplete(it, cap, ::live)
+            } ?: return null
+            if (!live()) return null
+            return Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: java.io.IOException) {
+            checkOwner()
+            return null
+        } catch (_: IllegalArgumentException) {
+            checkOwner()
+            return null
+        } finally { conn?.disconnect() }
     }
 
     private fun fallbackNotices(source: PortalSource): List<PortalNotice> = listOf(

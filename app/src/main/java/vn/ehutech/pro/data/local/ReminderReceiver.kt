@@ -19,6 +19,7 @@ import vn.ehutech.pro.data.model.ReminderSettings
 import vn.ehutech.pro.data.model.ScheduleSession
 import vn.ehutech.pro.data.remote.HutechPortalClient
 import vn.ehutech.pro.data.repository.HutechRepository
+import vn.ehutech.pro.data.repository.ReminderCachePolicy
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -36,8 +37,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 val settings = vault.getReminderSettings()
                 if (acc != null) {
                     val repo = HutechRepository(vault)
-                    val sessions = repo.loadCachedSchedule(acc)
-                    val exams = repo.loadCachedExams(acc)
+                    val sessions = ReminderCachePolicy.available(repo.loadCachedScheduleState(acc))
+                    val exams = ReminderCachePolicy.available(repo.loadCachedExamsState(acc))
+                    // Null means unavailable, not a verified empty schedule. Only available categories can restore alarms.
                     ReminderScheduler.scheduleAll(context, settings, sessions, exams)
                     vn.ehutech.pro.widget.EhutechWidgetUpdater.refreshAll(context)
                 } else {
@@ -51,15 +53,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 val settings = vault.getReminderSettings()
                 if (acc != null && settings.dailyBriefEnabled) {
                     val repo = HutechRepository(vault)
-                    val sessions = repo.loadCachedSchedule(acc)
+                    val schedule = repo.loadCachedScheduleState(acc)
                     val todayStr = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-                    val daySessions = sessions.filter { it.dateStr == todayStr }.sortedBy { it.startPeriod }
-                    val briefBody = if (daySessions.isEmpty()) {
-                        "Hôm nay ($todayStr) bạn không có lịch học. Chúc một ngày hiệu quả!"
-                    } else {
-                        val lines = daySessions.joinToString("\n") { "• ${it.startTime} ${it.subjectName} (${it.room})" }
-                        "Hôm nay bạn có ${daySessions.size} buổi học:\n$lines"
-                    }
+                    val briefBody = ReminderCachePolicy.dailyBrief(schedule, todayStr)
                     showNotification(
                         context = context,
                         notifId = 2000,
@@ -241,8 +237,8 @@ object ReminderScheduler {
     fun scheduleAll(
         context: Context,
         settings: ReminderSettings,
-        sessions: List<ScheduleSession>,
-        exams: List<ExamItem> = emptyList(),
+        sessions: List<ScheduleSession>?,
+        exams: List<ExamItem>? = emptyList(),
     ) {
         ReminderReceiver.ensureChannels(context)
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
@@ -255,7 +251,7 @@ object ReminderScheduler {
         val now = LocalDateTime.now()
 
         // 1. Nhắc trước giờ học (15/30/60p)
-        if (settings.enabled) {
+        if (settings.enabled && sessions != null) {
             val upcoming = sessions.mapNotNull { session ->
                 runCatching {
                     val d = LocalDate.parse(session.dateStr, dateFmt)
@@ -284,7 +280,7 @@ object ReminderScheduler {
         }
 
         // 3. Nhắc lịch thi (lọc kỳ thi chưa diễn ra trước khi lấy 10 kỳ thi gần nhất)
-        if (settings.examReminderEnabled) {
+        if (settings.examReminderEnabled && exams != null) {
             val today = LocalDate.now()
             var examReqCode = 2030
             exams

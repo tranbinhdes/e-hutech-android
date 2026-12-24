@@ -20,6 +20,7 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,9 +30,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -97,31 +100,7 @@ class MainActivity : ComponentActivity() {
 
     private val studyFileLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        if (uri != null) {
-            lifecycleScope.launch(Dispatchers.IO) {
-                val parsed = runCatching {
-                    val buf = CharArray(40_000)
-                    val text = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { r ->
-                        val n = r.read(buf)
-                        if (n > 0) String(buf, 0, n) else ""
-                    }.orEmpty()
-                    val title = uri.lastPathSegment?.substringAfterLast("/")?.substringBeforeLast(".") ?: "Tài liệu ôn tập"
-                    title to text
-                }
-                withContext(Dispatchers.Main) {
-                    parsed.onSuccess { (title, text) ->
-                        if (text.isNotBlank()) {
-                            viewModel.addStudyNote(title, text)
-                            Toast.makeText(this@MainActivity, "Đã nạp tài liệu: $title", Toast.LENGTH_SHORT).show()
-                        }
-                    }.onFailure {
-                        Toast.makeText(this@MainActivity, "Không đọc được tệp văn bản.", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        }
-    }
+    ) { uri -> viewModel.receiveStudyFile(uri) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -155,6 +134,10 @@ class MainActivity : ComponentActivity() {
             }
 
             EHutechProTheme(darkTheme = state.darkTheme) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
                 if (state.activeAccount == null) {
                     LoginScreen(
                         isLoading = state.isLoggingIn,
@@ -169,7 +152,7 @@ class MainActivity : ComponentActivity() {
                         username = if (acc != null && !acc.isDemo) acc.username else "",
                         password = if (acc != null && !acc.isDemo) acc.password else "",
                         sv5tEvidences = state.sv5tEvidences,
-                        onAutoSaveTheory = { title, content -> viewModel.addStudyNote(title, content) },
+                        onAutoSaveTheory = { title, content -> viewModel.autoSaveStudyNote(title, content) },
                         onOpenStudentQr = { viewModel.openStudentIdDialog(true) },
                         onClose = { viewModel.openInAppPortal(null) },
                     )
@@ -189,8 +172,16 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
+                        Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background),
+                    ) {
                             when (state.selectedTab) {
                                 MainTab.HOME -> HomeScreen(
                                     state = state,
@@ -229,9 +220,22 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onSelectSemester = { viewModel.loadCourseSections(it) },
                                     onSelectSection = { viewModel.selectCourseSection(it) },
-                                    onAddStudyNote = { s, c -> viewModel.addStudyNote(s, c) },
-                                    onRemoveStudyNote = { viewModel.removeStudyNote(it) },
-                                    onImportStudyFile = { studyFileLauncher.launch(arrayOf("text/*")) },
+                                    onOpenStudyEditor = { viewModel.openStudyEditor() },
+                                    onEditStudySubject = { id,text -> viewModel.editStudySubject(id,text) },
+                                    onEditStudyContent = { id,text -> viewModel.editStudyContent(id,text) },
+                                    onNextStudyEditor = { viewModel.nextStudyEditor() },
+                                    onAddStudyNote = { editor,rev -> viewModel.submitStudyEditor(editor,rev) },
+                                    onRemoveStudyNote = { id,rev -> viewModel.removeStudyNote(id,rev) },
+                                    onImportStudyFile = {
+                                        val reservation=viewModel.reserveStudyFile(state.studyNoteRevision)
+                                        if(reservation!=null){
+                                            try {studyFileLauncher.launch(arrayOf("text/*"))}
+                                            catch(ignored:Exception){
+                                                viewModel.cancelStudyFile(reservation)
+                                                Toast.makeText(this@MainActivity,"Không mở được trình chọn tệp.",Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
                                 )
                                 MainTab.UTILITIES -> UtilitiesScreen(
                                     state = state,
@@ -301,6 +305,7 @@ class MainActivity : ComponentActivity() {
                             onDismiss = { viewModel.openAddAccountDialog(false) },
                         )
                     }
+                }
                 }
             }
         }

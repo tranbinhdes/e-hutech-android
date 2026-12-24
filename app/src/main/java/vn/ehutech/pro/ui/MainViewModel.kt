@@ -12,6 +12,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import vn.ehutech.pro.data.local.NoteMutation
+import vn.ehutech.pro.data.local.NoteRevision
 import vn.ehutech.pro.data.local.CryptoVault
 import vn.ehutech.pro.data.local.ReminderScheduler
 import vn.ehutech.pro.data.model.ApiHealthMetrics
@@ -80,6 +84,13 @@ data class AppUiState(
 
     val sv5tEvidences: List<vn.ehutech.pro.data.model.Sv5tEvidence> = emptyList(),
     val studyNotes: List<vn.ehutech.pro.domain.StudyNote> = emptyList(),
+    val studyNoteIssue: StudyNoteActionResult? = null,
+    val studyNoteRevision:StudyNoteUiRevision?=null,
+    val studyImportInProgress:Boolean=false,
+    val studyEditor:StudyNoteEditor?=null,
+    val studyEditorCount:Int=0,
+    val studyEditorSaving:Boolean=false,
+    val studyImportPending:Boolean=false,
     val reminderSettings: ReminderSettings = ReminderSettings(),
     val healthMetrics: ApiHealthMetrics = ApiHealthMetrics(),
     val isCheckingUpdate: Boolean = false,
@@ -94,6 +105,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val vault = CryptoVault(application)
     private val repo = HutechRepository(vault)
+    private val notePresentation=StudyNotePresentation().apply { load(vault.loadStudyNoteSnapshot()) }
+    private val noteMutex=Mutex()
+    private val noteDrafts=StudyNoteDraftBook()
 
     private var refreshJob: Job? = null
     private var sectionsJob: Job? = null
@@ -112,7 +126,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 preferredCampus = vault.getPreferredCampus(),
                 reminderSettings = vault.getReminderSettings(),
                 sv5tEvidences = vault.getSv5tEvidences(),
-                studyNotes = vault.getStudyNotes(),
+                studyNotes = notePresentation.notes,
+                studyNoteIssue = notePresentation.issue,
+                studyNoteRevision=notePresentation.revision?.let(::StudyNoteUiRevision),
             )
         },
     )
@@ -158,6 +174,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectTab(tab: MainTab) {
         _uiState.update { it.copy(selectedTab = tab) }
+        if (tab == MainTab.ACADEMICS && _uiState.value.academicsSubTab == AcademicsSubTab.STUDY) refreshStudyNotes()
         if (tab == MainTab.UTILITIES && _uiState.value.notices.isEmpty() && !_uiState.value.isLoadingNotices) {
             loadNotices(_uiState.value.noticeCategory, force = false)
         }
@@ -169,6 +186,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openAcademics(subTab: AcademicsSubTab) {
         _uiState.update { it.copy(selectedTab = MainTab.ACADEMICS, academicsSubTab = subTab) }
+        if(subTab == AcademicsSubTab.STUDY) refreshStudyNotes()
     }
 
     fun openUtilities(subTab: UtilitiesSubTab) {
@@ -473,26 +491,117 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(sv5tEvidences = vault.getSv5tEvidences()) }
     }
 
-    fun addStudyNote(subject: String, content: String) {
-        val s = subject.trim().ifBlank { "Ghi chú chung" }
-        val c = content.trim()
-        if (c.isBlank()) return
-        val existing = _uiState.value.studyNotes
-        val note = vn.ehutech.pro.domain.StudyNote(
-            id = existing.firstOrNull { it.subject.equals(s, ignoreCase = true) }?.id ?: java.util.UUID.randomUUID().toString(),
-            subject = s,
-            content = c,
-        )
-        val updated = listOf(note) + existing.filterNot { it.subject.equals(s, ignoreCase = true) }
-        vault.saveStudyNotes(updated)
-        _uiState.update { it.copy(studyNotes = updated) }
+    private fun publishStudyNotes(result:StudyNoteActionResult?=notePresentation.issue) {
+        _uiState.update { it.copy(studyNotes=notePresentation.notes,studyNoteIssue=notePresentation.issue,
+            studyNoteRevision=notePresentation.revision?.let(::StudyNoteUiRevision),
+            bannerMessage=result?.message?:it.bannerMessage) }
     }
 
-    fun removeStudyNote(id: String) {
-        val updated = _uiState.value.studyNotes.filterNot { it.id == id }
-        vault.saveStudyNotes(updated)
-        _uiState.update { it.copy(studyNotes = updated) }
+    private fun refreshStudyNotes() {
+        viewModelScope.launch {
+            noteMutex.withLock {
+                val loaded=withContext(Dispatchers.IO){vault.loadStudyNoteSnapshot()}
+                notePresentation.load(loaded)
+                publishStudyNotes()
+            }
+        }
     }
+
+    private fun publishStudyDrafts(message:String?=null) {
+        _uiState.update { state -> state.copy(studyEditor=noteDrafts.active,studyEditorCount=noteDrafts.count,
+            studyEditorSaving=noteDrafts.activeSaving,studyImportInProgress=noteDrafts.importing,
+            studyImportPending=noteDrafts.hasImported,bannerMessage=message?:state.bannerMessage) }
+    }
+
+    fun openStudyEditor(){noteDrafts.open();publishStudyDrafts()}
+    fun editStudySubject(id:Long,text:String){if(noteDrafts.edit(id,subject=text))publishStudyDrafts()}
+    fun editStudyContent(id:Long,text:String){if(noteDrafts.edit(id,content=text))publishStudyDrafts()}
+    fun nextStudyEditor(){if(noteDrafts.next())publishStudyDrafts()}
+
+    private suspend fun mutateStudyNote(expected:NoteRevision?,action:(NoteRevision)->NoteMutation):StudyNoteActionResult =
+        noteMutex.withLock {
+            // The exact displayed revision travels with the intent. No automatic retry.
+            val mutation=if(expected==null)NoteMutation.Unreadable else withContext(Dispatchers.IO){action(expected)}
+            val result=notePresentation.result(mutation)
+            publishStudyNotes(result)
+            result
+        }
+
+    // UI actions reserve the exact immutable editor first, then continue in VM scope
+    // even if the composition or Activity is recreated. Edits create another version.
+    fun submitStudyEditor(editor:StudyNoteEditor,displayed:StudyNoteUiRevision?) {
+        if(!noteDrafts.beginSubmit(editor)){
+            publishStudyDrafts("Bản nháp đã thay đổi hoặc đang lưu. Hãy thử lại sau.");return
+        }
+        publishStudyDrafts()
+        viewModelScope.launch {
+            var result=StudyNoteActionResult.WRITE_FAILED
+            try {
+                result=mutateStudyNote(displayed?.core){
+                    vault.upsertStudyNote(it,editor.draft.subject,editor.draft.content,
+                        java.util.UUID.randomUUID().toString(),System.currentTimeMillis())
+                }
+            } catch(cancelled:kotlinx.coroutines.CancellationException){throw cancelled}
+            catch(ignored:Exception){notePresentation.result(NoteMutation.WriteFailed);publishStudyNotes(result)}
+            finally {
+                val cleared=noteDrafts.finish(editor,result)
+                publishStudyDrafts(if(editor.imported&&result==StudyNoteActionResult.SAVED)
+                    if(cleared)"Đã nạp tài liệu." else "Đã lưu phiên bản nạp; bản nháp đã sửa vẫn giữ."
+                    else null)
+            }
+        }
+    }
+
+    // Existing portal autosave is not an editor and never clears a manual/import draft.
+    suspend fun autoSaveStudyNote(subject:String,content:String):StudyNoteActionResult {
+        val displayed=_uiState.value.studyNoteRevision
+        return viewModelScope.async {
+            mutateStudyNote(displayed?.core){
+                vault.upsertStudyNote(it,subject,content,java.util.UUID.randomUUID().toString(),System.currentTimeMillis())
+            }
+        }.await()
+    }
+
+    // The reservation begins before the picker opens, persists through Activity
+    // recreation in this VM, and occupies a slot until parsed text is handed to the book.
+    fun reserveStudyFile(displayed:StudyNoteUiRevision?):StudyFileReservation? =
+        noteDrafts.reserve(displayed).also {
+            publishStudyDrafts(if(it==null)"Còn tài liệu đang nạp hoặc bản nháp chưa lưu. Hoàn tất trước khi nạp tệp khác." else null)
+        }
+    fun cancelStudyFile(reservation:StudyFileReservation) {
+        if(noteDrafts.cancel(reservation))publishStudyDrafts()
+    }
+    fun receiveStudyFile(uri:android.net.Uri?) {
+        val reservation=noteDrafts.beginParse()?:return
+        if(uri==null){cancelStudyFile(reservation);return}
+        viewModelScope.launch {
+            try {
+                val parsed=withContext(Dispatchers.IO){
+                    val resolver=getApplication<Application>().contentResolver
+                    val text=resolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                        val buf=CharArray(2048);val body=StringBuilder()
+                        while(true){
+                            val n=reader.read(buf)
+                            if(n<0)break
+                            if(n==0)throw java.io.IOException("document read stalled")
+                            if(body.length+n>40_000)throw java.io.IOException("document too large")
+                            body.append(buf,0,n)
+                        }
+                        body.toString()
+                    }?:throw java.io.IOException("document unavailable")
+                    StudyNoteDraft(uri.lastPathSegment?.substringAfterLast("/")?.substringBeforeLast(".")?:"Tài liệu ôn tập",text)
+                }
+                val editor=noteDrafts.parsed(reservation,parsed)
+                publishStudyDrafts(if(editor==null)"Không có nội dung văn bản để nạp." else null)
+                if(editor!=null)submitStudyEditor(editor,reservation.displayed)
+            } catch(cancelled:kotlinx.coroutines.CancellationException){throw cancelled}
+            catch(ignored:Exception){publishStudyDrafts("Không đọc được tệp văn bản hoặc tệp vượt 40.000 ký tự.")}
+            finally {cancelStudyFile(reservation)}
+        }
+    }
+
+    suspend fun removeStudyNote(id:String,displayed:StudyNoteUiRevision?):StudyNoteActionResult =
+        viewModelScope.async { mutateStudyNote(displayed?.core){vault.removeStudyNote(it,id)} }.await()
 
     /** Ping ngầm dưới nền; nếu mạng yếu/gián đoạn tự động quét lại ngầm tối đa 3 lần. */
     fun pingApi() {

@@ -344,6 +344,8 @@ class CryptoVault(context: Context) {
             next.add(0, account)
             serializeAccountsJson(next)
         }
+        // Any successful account record replacement invalidates previously issued cache-write tickets.
+        PROCESS_CACHE_TICKETS.revoke(account.username)
         if (setActive) {
             setActiveUsername(account.username)
         }
@@ -357,6 +359,7 @@ class CryptoVault(context: Context) {
             remainingFirst = next.firstOrNull()?.username
             serializeAccountsJson(next)
         }
+        PROCESS_CACHE_TICKETS.revoke(username)
         prefs.edit()
             .remove("cache_data_tkb_$username")
             .remove("cache_ts_tkb_$username")
@@ -435,39 +438,20 @@ class CryptoVault(context: Context) {
             .apply()
     }
 
-    fun getStudyNotes(): List<vn.ehutech.pro.domain.StudyNote> {
-        val raw = prefs.getString(KEY_STUDY_NOTES, null) ?: return emptyList()
-        return runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    add(
-                        vn.ehutech.pro.domain.StudyNote(
-                            id = o.optString("id"),
-                            subject = o.optString("subject"),
-                            content = o.optString("content"),
-                            updatedAtMs = o.optLong("updatedAtMs", System.currentTimeMillis()),
-                        ),
-                    )
-                }
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    fun saveStudyNotes(notes: List<vn.ehutech.pro.domain.StudyNote>) {
-        val arr = JSONArray()
-        notes.forEach { n ->
-            arr.put(
-                JSONObject()
-                    .put("id", n.id)
-                    .put("subject", n.subject)
-                    .put("content", n.content)
-                    .put("updatedAtMs", n.updatedAtMs),
-            )
-        }
-        prefs.edit().putString(KEY_STUDY_NOTES, arr.toString()).apply()
-    }
+    // Typed permanent-note API; callers must retain revision from their displayed snapshot.
+    private val noteCoordinator=StudyNoteStoreCoordinator(
+        object:NoteRawStore {
+            override fun read():String?=if(!prefs.contains(KEY_STUDY_NOTES))null else
+                prefs.getString(KEY_STUDY_NOTES,null)?:throw IllegalStateException("Unreadable study note preference")
+            override fun commit(raw:String):Boolean=prefs.edit().putString(KEY_STUDY_NOTES,raw).commit()
+        },
+        StudyNoteJsonCodec,
+        PROCESS_NOTE_STATE,
+    )
+    internal fun loadStudyNoteSnapshot():NoteLoad=noteCoordinator.load()
+    internal fun upsertStudyNote(expected:NoteRevision,subject:String,content:String,newId:String,updatedAtMs:Long):NoteMutation=
+        noteCoordinator.upsert(expected,subject,content,newId,updatedAtMs)
+    internal fun removeStudyNote(expected:NoteRevision,id:String):NoteMutation=noteCoordinator.remove(expected,id)
 
     fun recordAndGetDuplicateLecturerNames(entries: Collection<Pair<String, String>>): Set<String> = synchronized(PROCESS_VAULT_LOCK) {
         val map = mutableMapOf<String, MutableSet<String>>()
@@ -597,22 +581,66 @@ class CryptoVault(context: Context) {
         prefs.edit().putString(KEY_SV5T_EVIDENCE, arr.toString()).apply()
     }
 
-    fun saveCachedJson(key: String, payload: String) {
-        prefs.edit()
-            .putString("cache_data_$key", payload)
-            .putLong("cache_ts_$key", System.currentTimeMillis())
-            .apply()
+    private fun cacheCoordinator(key: String): VaultCacheCoordinator {
+        val dataKey = "cache_data_$key"
+        val timeKey = "cache_ts_$key"
+        val store = object : VaultCacheRawStore {
+            override fun read(): VaultCacheRaw = VaultCacheRaw(
+                prefs.getString(dataKey, null),
+                if (prefs.contains(timeKey)) prefs.getLong(timeKey, 0L) else null,
+            )
+            override fun writeAtomic(record: VaultCacheRaw): Boolean {
+                val editor = prefs.edit()
+                if (record.raw == null) editor.remove(dataKey) else editor.putString(dataKey, record.raw)
+                if (record.timestamp == null) editor.remove(timeKey) else editor.putLong(timeKey, record.timestamp)
+                return editor.commit()
+            }
+        }
+        return VaultCacheCoordinator(store, key, ::getOrCreateSecretKey, androidBase64,
+            PROCESS_VAULT_LOCK, PROCESS_CACHE_INCONSISTENT, ::isCacheJson)
     }
 
-    fun getCachedJson(key: String, maxAgeMs: Long): String? {
-        val ts = prefs.getLong("cache_ts_$key", 0L)
-        if (ts == 0L || System.currentTimeMillis() - ts > maxAgeMs) return null
-        return prefs.getString("cache_data_$key", null)
+    private fun isCacheJson(payload: String): Boolean = runCatching {
+        val parser = org.json.JSONTokener(payload)
+        val value = parser.nextValue()
+        (value is JSONObject || value is JSONArray) && parser.nextClean() == '\u0000'
+    }.getOrDefault(false)
+
+    private fun isRegisteredForCache(username: String, deviceUuid: String): Boolean =
+        runCatching { getAccounts().any { it.username == username && it.deviceUuid == deviceUuid } }
+            .getOrDefault(false)
+
+    internal fun beginCacheWrite(account: SavedAccount): VaultCacheTicket? = synchronized(PROCESS_VAULT_LOCK) {
+        PROCESS_CACHE_TICKETS.begin(account.username, account.deviceUuid,
+            isRegisteredForCache(account.username, account.deviceUuid))
     }
+
+    // A cache write failure is nonfatal to the current fetched response; no plaintext fallback.
+    internal fun saveCachedJson(key: String, payload: String, ticket: VaultCacheTicket?) = synchronized(PROCESS_VAULT_LOCK) {
+        if (ticket != null && PROCESS_CACHE_TICKETS.allows(ticket, key,
+                isRegisteredForCache(ticket.username, ticket.deviceUuid))) {
+            cacheCoordinator(key).save(payload, System.currentTimeMillis())
+        }
+    }
+
+    internal fun getCachedJsonState(key: String, maxAgeMs: Long): VaultCacheLoad {
+        val result = cacheCoordinator(key).load()
+        if (result !is VaultCacheLoad.Loaded) return result
+        val now = System.currentTimeMillis()
+        if (maxAgeMs < 0 || now < result.timestamp || now - result.timestamp > maxAgeMs)
+            return VaultCacheLoad.Unreadable
+        return result
+    }
+
+    fun getCachedJson(key: String, maxAgeMs: Long): String? =
+        (getCachedJsonState(key, maxAgeMs) as? VaultCacheLoad.Loaded)?.payload
 
     companion object {
         private val PROCESS_VAULT_LOCK = Any()
+        private val PROCESS_NOTE_STATE=NoteProcessState()
         private val PROCESS_STORE_INCONSISTENT = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val PROCESS_CACHE_INCONSISTENT = java.util.concurrent.atomic.AtomicBoolean(false)
+        private val PROCESS_CACHE_TICKETS = VaultCacheTickets()
         private const val PREFS_NAME = "ehutech_pro_vault"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "ehutech_pro_aes_key"

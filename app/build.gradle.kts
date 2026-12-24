@@ -12,8 +12,8 @@ android {
         applicationId = "vn.ehutech.pro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 277
-        versionName = "1.0"
+        versionCode = 278
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -51,6 +51,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -67,6 +68,9 @@ android {
 }
 
 dependencies {
+    // QA only: official Jsoup Android NIO requirements.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.0.1")
+    implementation("org.jsoup:jsoup:1.24.1")
     val composeBom = platform("androidx.compose:compose-bom:2024.10.01")
     implementation(composeBom)
     androidTestImplementation(composeBom)

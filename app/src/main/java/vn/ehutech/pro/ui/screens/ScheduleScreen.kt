@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -51,6 +52,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -160,18 +162,19 @@ fun ScheduleScreen(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding(),
     ) {
-        // Header giống e-HUTECH chuẩn: Thời khóa biểu + chuyển nhanh Tuần / Học kỳ / Thi
-        Row(
+        val compactFont = LocalConfiguration.current.fontScale > 1.25f
+
+        // Header 2 tầng gọn gàng: Tầng 1 full tiêu đề + nút xuất .ics, Tầng 2 segmented Tuần / Học kỳ / Thi (không cắt chữ ở 320dp & font200)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
                     text = if (state.scheduleSubTab == ScheduleSubTab.TIMETABLE) "Thời khóa biểu" else "Lịch thi",
@@ -179,23 +182,24 @@ fun ScheduleScreen(
                     fontSize = 19.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f),
                 )
                 if (state.scheduleSubTab == ScheduleSubTab.TIMETABLE) {
-                    IconButton(onClick = onExportIcs, modifier = Modifier.size(32.dp)) {
+                    IconButton(onClick = onExportIcs, modifier = Modifier.size(36.dp)) {
                         Icon(
                             Icons.Rounded.Download,
                             contentDescription = "Xuất lịch .ics",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(19.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
             }
 
-            // Segmented compact: Tuần | Học kỳ | Thi
+            // Segmented compact full-width: Tuần | Học kỳ | Thi
             Row(
                 modifier = Modifier
+                    .fillMaxWidth()
                     .clip(RoundedCornerShape(7.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(3.dp),
@@ -208,6 +212,7 @@ fun ScheduleScreen(
                         onSelectSubTab(ScheduleSubTab.TIMETABLE)
                         viewMode = TimetableViewMode.WEEK
                     },
+                    modifier = Modifier.weight(1f),
                 )
                 CompactSegChip(
                     label = "Học kỳ",
@@ -216,60 +221,130 @@ fun ScheduleScreen(
                         onSelectSubTab(ScheduleSubTab.TIMETABLE)
                         viewMode = TimetableViewMode.SEMESTER
                     },
+                    modifier = Modifier.weight(1f),
                 )
                 CompactSegChip(
                     label = "Thi",
                     selected = state.scheduleSubTab == ScheduleSubTab.EXAMS,
                     onClick = { onSelectSubTab(ScheduleSubTab.EXAMS) },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
 
-        // Thanh điều hướng tuần gọn gàng (< 21 – 27/12/2026 >  |  Tuần này)
+        // Thanh điều hướng tuần gọn gàng (< 21 – 27/12/2026 > | Tuần này), tự xếp 2 dòng gọn khi fontScale > 1.25f (tránh vỡ dọc)
         if (state.scheduleSubTab == ScheduleSubTab.TIMETABLE && viewMode == TimetableViewMode.WEEK) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { onChangeWeek(state.weekOffset - 1) }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.ChevronLeft, contentDescription = "Tuần trước", tint = MaterialTheme.colorScheme.onBackground)
+            if (compactFont) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { onChangeWeek(state.weekOffset - 1) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Tuần trước", tint = MaterialTheme.colorScheme.onBackground)
+                        }
+                        Text(
+                            text = weekRangeLabel,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).padding(horizontal = 4.dp),
+                        )
+                        IconButton(onClick = { onChangeWeek(state.weekOffset + 1) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Tuần sau", tint = MaterialTheme.colorScheme.onBackground)
+                        }
                     }
-                    Text(
-                        text = weekRangeLabel,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                    IconButton(onClick = { onChangeWeek(state.weekOffset + 1) }, modifier = Modifier.size(36.dp)) {
-                        Icon(Icons.Rounded.ChevronRight, contentDescription = "Tuần sau", tint = MaterialTheme.colorScheme.onBackground)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onChangeWeek(0) }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.CalendarToday,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Tuần này",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
-
+            } else {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onChangeWeek(0) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Icon(
-                        Icons.Rounded.CalendarToday,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Tuần này",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { onChangeWeek(state.weekOffset - 1) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.ChevronLeft, contentDescription = "Tuần trước", tint = MaterialTheme.colorScheme.onBackground)
+                        }
+                        Text(
+                            text = weekRangeLabel,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false).padding(horizontal = 4.dp),
+                        )
+                        IconButton(onClick = { onChangeWeek(state.weekOffset + 1) }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = "Tuần sau", tint = MaterialTheme.colorScheme.onBackground)
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onChangeWeek(0) }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.CalendarToday,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Tuần này",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
@@ -797,9 +872,10 @@ private fun CompactSegChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(8.dp),
@@ -811,7 +887,13 @@ private fun CompactSegChip(
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
         )
     }
 }

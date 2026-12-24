@@ -46,10 +46,14 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +68,9 @@ import vn.ehutech.pro.data.model.CourseSection
 import vn.ehutech.pro.domain.AcademicAnalyzer
 import vn.ehutech.pro.ui.AcademicsSubTab
 import vn.ehutech.pro.ui.AppUiState
+import vn.ehutech.pro.ui.StudyNoteActionResult
+import vn.ehutech.pro.ui.StudyNoteUiRevision
+import vn.ehutech.pro.ui.StudyNoteEditor
 import vn.ehutech.pro.ui.components.BentoCard
 import vn.ehutech.pro.ui.components.SectionHeader
 import vn.ehutech.pro.ui.components.StatusPill
@@ -76,8 +83,12 @@ fun AcademicsScreen(
     onExportGradesCsv: () -> Unit,
     onSelectSemester: (String) -> Unit,
     onSelectSection: (CourseSection?) -> Unit,
-    onAddStudyNote: (String, String) -> Unit,
-    onRemoveStudyNote: (String) -> Unit,
+    onOpenStudyEditor: () -> Unit,
+    onEditStudySubject: (Long,String) -> Unit,
+    onEditStudyContent: (Long,String) -> Unit,
+    onNextStudyEditor: () -> Unit,
+    onAddStudyNote: (StudyNoteEditor,StudyNoteUiRevision?) -> Unit,
+    onRemoveStudyNote: suspend (String, StudyNoteUiRevision?) -> StudyNoteActionResult,
     onImportStudyFile: () -> Unit,
 ) {
     var targetGpaInput by remember { mutableStateOf("3.60") }
@@ -95,9 +106,14 @@ fun AcademicsScreen(
             .associate { it.subjectCode.trim().uppercase() to it.credits.toString() }
     }
     var studyQuery by remember { mutableStateOf("") }
-    var newNoteSubject by remember { mutableStateOf("") }
-    var newNoteContent by remember { mutableStateOf("") }
     var showAddNoteBox by remember { mutableStateOf(false) }
+    var noteSaving by remember { mutableStateOf(false) } // delete intent only
+    val noteScope=rememberCoroutineScope()
+    val editor=state.studyEditor
+    LaunchedEffect(editor?.id){
+        if(editor==null)showAddNoteBox=false
+        else if(editor.draft.subject.isNotEmpty()||editor.draft.content.isNotEmpty())showAddNoteBox=true
+    }
     var flippedCardIdx by remember { mutableStateOf<Int?>(null) }
     val studyAnswers = remember(studyQuery, state.studyNotes) {
         if (studyQuery.isBlank()) emptyList() else vn.ehutech.pro.domain.StudyNotesEngine.searchTheory(studyQuery, state.studyNotes)
@@ -689,7 +705,7 @@ fun AcademicsScreen(
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
-                                onClick = { showAddNoteBox = !showAddNoteBox },
+                                onClick = { if(!showAddNoteBox)onOpenStudyEditor();showAddNoteBox = !showAddNoteBox },
                                 shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -699,6 +715,7 @@ fun AcademicsScreen(
                             }
                             OutlinedButton(
                                 onClick = onImportStudyFile,
+                                enabled = !state.studyImportInProgress && !state.studyImportPending,
                                 shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
@@ -708,11 +725,14 @@ fun AcademicsScreen(
                             }
                         }
 
-                        if (showAddNoteBox) {
+                        if (showAddNoteBox && editor!=null) {
+                            if(state.studyEditorCount>1) TextButton(onClick=onNextStudyEditor) {
+                                Text("Bản nháp khác (${state.studyEditorCount})")
+                            }
                             Spacer(Modifier.height(10.dp))
                             OutlinedTextField(
-                                value = newNoteSubject,
-                                onValueChange = { newNoteSubject = it },
+                                value = editor.draft.subject,
+                                onValueChange = { onEditStudySubject(editor.id,it) },
                                 label = { Text("Tên môn / Chương") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(7.dp),
@@ -720,8 +740,8 @@ fun AcademicsScreen(
                             )
                             Spacer(Modifier.height(8.dp))
                             OutlinedTextField(
-                                value = newNoteContent,
-                                onValueChange = { newNoteContent = it },
+                                value = editor.draft.content,
+                                onValueChange = { onEditStudyContent(editor.id,it) },
                                 label = { Text("Nội dung lý thuyết") },
                                 minLines = 4,
                                 maxLines = 8,
@@ -731,12 +751,9 @@ fun AcademicsScreen(
                             Spacer(Modifier.height(8.dp))
                             Button(
                                 onClick = {
-                                    onAddStudyNote(newNoteSubject, newNoteContent)
-                                    newNoteSubject = ""
-                                    newNoteContent = ""
-                                    showAddNoteBox = false
+                                    if(!state.studyEditorSaving)onAddStudyNote(editor,state.studyNoteRevision)
                                 },
-                                enabled = newNoteContent.isNotBlank(),
+                                enabled = editor.draft.content.isNotBlank()&&!state.studyEditorSaving,
                                 shape = RoundedCornerShape(7.dp),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
@@ -814,7 +831,7 @@ fun AcademicsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(note.subject, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { onRemoveStudyNote(note.id) }) {
+                                IconButton(enabled=!noteSaving,onClick = { if(!noteSaving){noteSaving=true;noteScope.launch {try{onRemoveStudyNote(note.id,state.studyNoteRevision)}finally{noteSaving=false}}} }) {
                                     Icon(Icons.Rounded.Delete, contentDescription = "Xóa", tint = HutechColors.Crimson)
                                 }
                             }

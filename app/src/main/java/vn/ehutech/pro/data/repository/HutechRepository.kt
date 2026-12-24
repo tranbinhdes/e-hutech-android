@@ -107,6 +107,14 @@ class HutechRepository(
     private fun currentToken(account: SavedAccount): String =
         vault.getAccounts().firstOrNull { it.username == account.username }?.token?.ifBlank { account.token } ?: account.token
 
+    internal fun loadCachedScheduleState(account: SavedAccount): CachedRows<ScheduleSession> =
+        ReminderCachePolicy.read(vault.getCachedJsonState("tkb_${account.username}", Long.MAX_VALUE),
+            "chi_tiet_tkb", "ngay_hoc", ReminderCachePolicy.scheduleDate, ::parseTimetable)
+
+    internal fun loadCachedExamsState(account: SavedAccount): CachedRows<ExamItem> =
+        ReminderCachePolicy.read(vault.getCachedJsonState("exams_${account.username}", Long.MAX_VALUE),
+            "lich_thi", "ngay_thi", ReminderCachePolicy.examDate, ::parseExams)
+
     fun loadCachedSchedule(account: SavedAccount): List<ScheduleSession> {
         val raw = vault.getCachedJson("tkb_${account.username}", Long.MAX_VALUE) ?: return emptyList()
         return parseTimetable(raw)
@@ -131,6 +139,7 @@ class HutechRepository(
             }
         }
 
+        val cacheTicket = vault.beginCacheWrite(account)
         val tok = currentToken(account)
         val resp = apiClient.getTimetable(tok) { refreshToken(account, tok) }
         if (!resp.ok) {
@@ -148,7 +157,7 @@ class HutechRepository(
             return RepoResult.Error("Dữ liệu thời khóa biểu không hợp lệ.")
         }
         val parsed = parseTimetable(resp.body)
-        vault.saveCachedJson(cacheKey, resp.body)
+        vault.saveCachedJson(cacheKey, resp.body, cacheTicket)
         return RepoResult.Success(parsed)
     }
 
@@ -160,6 +169,7 @@ class HutechRepository(
             }
         }
 
+        val cacheTicket = vault.beginCacheWrite(account)
         val tok = currentToken(account)
         val resp = apiClient.getExams(tok) { refreshToken(account, tok) }
         if (!resp.ok) {
@@ -176,7 +186,7 @@ class HutechRepository(
             return RepoResult.Error("Dữ liệu lịch thi không hợp lệ.")
         }
         val parsed = parseExams(resp.body)
-        vault.saveCachedJson(cacheKey, resp.body)
+        vault.saveCachedJson(cacheKey, resp.body, cacheTicket)
         return RepoResult.Success(parsed)
     }
 
@@ -188,6 +198,7 @@ class HutechRepository(
             }
         }
 
+        val cacheTicket = vault.beginCacheWrite(account)
         val tok = currentToken(account)
         val resp = apiClient.getGrades(tok) { refreshToken(account, tok) }
         if (!resp.ok) {
@@ -204,7 +215,7 @@ class HutechRepository(
             return RepoResult.Error("Dữ liệu bảng điểm không hợp lệ.")
         }
         val parsed = parseGrades(resp.body)
-        vault.saveCachedJson(cacheKey, resp.body)
+        vault.saveCachedJson(cacheKey, resp.body, cacheTicket)
         return RepoResult.Success(parsed)
     }
 
@@ -263,6 +274,9 @@ class HutechRepository(
     }
 
     suspend fun submitAttendance(account: SavedAccount, code: String, campus: CampusLocation): RepoResult<String> {
+        if (account.isDemo) {
+            return RepoResult.Error("Tài khoản demo không thể điểm danh thật.")
+        }
         val cleanCode = AcademicAnalyzer.extractAttendanceCode(code)
             ?: return RepoResult.Error("Mã điểm danh phải gồm đúng 4 chữ số.")
         val tok = currentToken(account)
@@ -270,17 +284,30 @@ class HutechRepository(
             refreshToken(account, tok)
         }
         if (!resp.ok) return RepoResult.Error(resp.errorMessage)
-        val msg = runCatching {
-            val obj = JSONObject(resp.body)
-            if (obj.has("statusCode")) {
-                val sc = obj.optInt("statusCode", 200)
-                if (sc !in 200..299) {
-                    val err = obj.optJSONObject("reasons")?.optString("message").orEmpty()
-                    return RepoResult.Error(err.ifBlank { "Điểm danh thất bại." })
-                }
+        val rawBody = resp.body.trim()
+        if (rawBody.isBlank()) {
+            return RepoResult.Error("Máy chủ không trả về xác nhận điểm danh hợp lệ.")
+        }
+        val obj = runCatching { JSONObject(rawBody) }.getOrNull()
+            ?: return RepoResult.Error("Phản hồi điểm danh từ máy chủ không hợp lệ.")
+        if (obj.has("statusCode")) {
+            val sc = obj.optInt("statusCode", -1)
+            if (sc !in 200..299) {
+                val err = obj.optJSONObject("reasons")?.optString("message").orEmpty()
+                    .ifBlank { obj.optString("message").takeUnless { it == "null" }.orEmpty() }
+                return RepoResult.Error(err.ifBlank { "Điểm danh thất bại (mã $sc)." })
             }
-            obj.optString("message").takeIf { it.isNotBlank() && it != "null" } ?: "Điểm danh thành công!"
-        }.getOrDefault("Điểm danh thành công!")
+        }
+        if ((obj.has("success") && !obj.optBoolean("success", false)) ||
+            (obj.has("isSuccess") && !obj.optBoolean("isSuccess", false)) ||
+            (obj.has("error") && obj.optBoolean("error", false))
+        ) {
+            val err = obj.optJSONObject("reasons")?.optString("message").orEmpty()
+                .ifBlank { obj.optString("message").takeUnless { it == "null" }.orEmpty() }
+            return RepoResult.Error(err.ifBlank { "Điểm danh thất bại." })
+        }
+        val msg = obj.optString("message").takeIf { it.isNotBlank() && it != "null" }
+            ?: "Điểm danh thành công (đã xác nhận từ máy chủ)."
         return RepoResult.Success(msg)
     }
 
@@ -288,7 +315,7 @@ class HutechRepository(
         categoryKey: String,
         forceRefresh: Boolean = false,
         customSource: vn.ehutech.pro.data.remote.PortalSource? = null,
-    ): List<PortalNotice> = portalClient.fetchNotices(categoryKey, forceRefresh, customSource)
+    ): List<PortalNotice> = portalClient.fetchNotices(categoryKey, forceRefresh, customSource, includePublicationDates = true)
 
     suspend fun pingApi(): ApiHealthMetrics = apiClient.ping()
 

@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import vn.ehutech.pro.R
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -166,17 +167,20 @@ fun FloatingGlassNavBar(
     val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
     val borderColor = MaterialTheme.colorScheme.outline
 
+    val fontScale = LocalConfiguration.current.fontScale.coerceAtLeast(1f)
+    val compactCenterSize = if (fontScale > 1.3f) 48.dp else 50.dp
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp),
+                .heightIn(min = 64.dp),
             shape = pillShape,
             color = surfaceColor,
             border = BorderStroke(1.dp, borderColor),
@@ -185,7 +189,7 @@ fun FloatingGlassNavBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceAround,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -207,7 +211,7 @@ fun FloatingGlassNavBar(
                 // Center Quick Attendance Button
                 Box(
                     modifier = Modifier
-                        .size(50.dp)
+                        .size(compactCenterSize)
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.linearGradient(
@@ -221,7 +225,7 @@ fun FloatingGlassNavBar(
                         imageVector = Icons.Rounded.QrCodeScanner,
                         contentDescription = "Điểm danh nhanh",
                         tint = Color.White,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(22.dp),
                     )
                 }
 
@@ -252,6 +256,9 @@ private fun NavTabItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val fontScale = LocalConfiguration.current.fontScale.coerceAtLeast(1f)
+    // Giới hạn tỉ lệ phóng nhãn thanh điều hướng ở font200 (tối đa 1.25x) để không đè chữ ở màn 320dp
+    val clampedLabelSp = (10f * (fontScale.coerceAtMost(1.25f) / fontScale)).sp
     val contentColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         label = "navTint",
@@ -260,7 +267,7 @@ private fun NavTabItem(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 6.dp),
+            .padding(horizontal = 2.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -268,15 +275,17 @@ private fun NavTabItem(
             imageVector = icon,
             contentDescription = label,
             tint = contentColor,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,
             color = contentColor,
-            fontSize = 10.sp,
+            fontSize = clampedLabelSp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

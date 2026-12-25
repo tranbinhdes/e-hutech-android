@@ -11,6 +11,7 @@ import java.time.format.DateTimeFormatter
 
 internal data class WidgetSnapshot(
     val badge: String,
+    val badgeCompact: String = badge,
     val subject: String,
     val timeRoom: String,
     val timeRoomCompact: String,
@@ -115,6 +116,7 @@ internal object WidgetCachePresentation {
 
         return WidgetSnapshot(
             badge = "ĐÃ LƯU · $badge",
+            badgeCompact = badge,
             subject = subject,
             timeRoom = timeRoom,
             timeRoomCompact = timeRoomCompact,

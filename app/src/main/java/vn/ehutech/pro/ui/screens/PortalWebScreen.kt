@@ -116,6 +116,7 @@ import vn.ehutech.pro.domain.BookExcerptSummary
 import vn.ehutech.pro.domain.InitialUrlLoadTracker
 import vn.ehutech.pro.domain.PortalUiLayoutPolicy
 import vn.ehutech.pro.ui.theme.HutechColors
+import vn.ehutech.pro.ui.theme.HutechRadius
 import java.io.File
 
 private val STUDY_CONTENT_REGEX = Regex("(course|book|doc|chapter|lesson|module|resource|page|lecture|tailieu|bai-giang)")
@@ -396,7 +397,7 @@ fun InAppPortalScreen(
                 onClick = { selectPortal("lms") },
                 modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                shape = RoundedCornerShape(6.dp),
+                shape = HutechRadius.Compact,
             ) {
                 Text("LMS", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
             }
@@ -405,7 +406,7 @@ fun InAppPortalScreen(
                     onClick = { showPortalSelector = true },
                     modifier = Modifier.fillMaxWidth().fillMaxHeight().heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = HutechRadius.Compact,
                 ) {
                     Text("Cổng khác", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
@@ -715,7 +716,7 @@ fun InAppPortalScreen(
                                     loadError = null
                                     webViewRef?.reload()
                                 },
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) {
                                 Text("Thử lại", fontWeight = FontWeight.Bold)
@@ -724,7 +725,7 @@ fun InAppPortalScreen(
                                 onClick = {
                                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(activeUrl))) }
                                 },
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) {
                                 Text("Mở trình duyệt")
@@ -745,7 +746,7 @@ fun InAppPortalScreen(
                 fileUploadCallback = null
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+            shape = HutechRadius.SheetTop,
         ) {
             Column(
                 modifier = Modifier
@@ -767,7 +768,7 @@ fun InAppPortalScreen(
                             fileUploadCallback = null
                         }
                     },
-                    shape = RoundedCornerShape(7.dp),
+                    shape = HutechRadius.Control,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -792,12 +793,12 @@ fun InAppPortalScreen(
                             bmp = withContext(Dispatchers.IO) { Sv5tPhotoStore.decodeThumbnail(ev.photoPath, 180) }
                         }
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = HutechRadius.Control,
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(HutechRadius.Control)
                                 .clickable {
                                     showSv5tUploadSheet = false
                                     val uri = runCatching { Sv5tPhotoStore.uriForFile(context, File(ev.photoPath)) }.getOrNull()
@@ -813,7 +814,7 @@ fun InAppPortalScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(50.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(HutechRadius.Micro)
                                         .background(MaterialTheme.colorScheme.surface),
                                 ) {
                                     bmp?.let {
@@ -892,7 +893,7 @@ private fun BookExcerptSummaryDialog(
             },
             enabled = allowed && book.isNotBlank() && excerpt.isNotBlank() && inputAccepted(),
             modifier = (if (staged) Modifier else Modifier.fillMaxWidth()).heightIn(min = 48.dp),
-            shape = RoundedCornerShape(6.dp),
+            shape = HutechRadius.Control,
         ) { Text("Xem ý chính", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
     }
 
@@ -908,13 +909,13 @@ private fun BookExcerptSummaryDialog(
                     .onFailure { warning = "Không sao chép được. Hãy thử lại." }
             },
             modifier = (if (staged) Modifier else Modifier.fillMaxWidth()).heightIn(min = 48.dp),
-            shape = RoundedCornerShape(6.dp),
+            shape = HutechRadius.Control,
         ) { Text("Sao chép", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
     }
 
     AlertDialog(
         onDismissRequest = onClose,
-        shape = RoundedCornerShape(8.dp),
+        shape = HutechRadius.Hero,
         title = {
             Text(
                 if (!staged) "Tóm tắt sách"
@@ -997,7 +998,7 @@ private fun BookExcerptSummaryDialog(
                 TextButton(
                     onClick = onClose,
                     modifier = Modifier.heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = HutechRadius.Compact,
                 ) { Text("Đóng") }
             } else {
                 when (step) {
@@ -1006,7 +1007,7 @@ private fun BookExcerptSummaryDialog(
                         enabled = if (step == 0) book.isNotBlank() && !bookTooLong && !chapterTooLong && !pagesTooLong
                         else excerpt.isNotBlank() && !overLimit,
                         modifier = Modifier.heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = HutechRadius.Compact,
                     ) { Text("Tiếp") }
                     2 -> previewAction()
                     else -> preview?.let { draft -> copyAction(draft, draft.subject + "\n\n" + draft.content) }
@@ -1019,13 +1020,13 @@ private fun BookExcerptSummaryDialog(
                     TextButton(
                         onClick = { step-- },
                         modifier = Modifier.heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = HutechRadius.Compact,
                     ) { Text("Lùi") }
                 }
                 TextButton(
                     onClick = onClose,
                     modifier = Modifier.heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(6.dp),
+                    shape = HutechRadius.Compact,
                 ) { Text("Đóng") }
             }
         }),

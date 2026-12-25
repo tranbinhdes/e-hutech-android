@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -23,10 +24,16 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FactCheck
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,11 +50,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import vn.ehutech.pro.data.model.HutechCampuses
+import vn.ehutech.pro.ui.AttendanceSuccessReceipt
 import vn.ehutech.pro.ui.theme.HutechColors
+import vn.ehutech.pro.ui.theme.HutechRadius
 
 /**
  * Bảng nhập mã 4 số điểm danh trực tiếp (mở ngay bàn phím số, tự gửi khi nhập đủ 4 số).
@@ -69,7 +82,7 @@ fun AttendanceBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+        shape = HutechRadius.SheetTop,
     ) {
         Column(
             modifier = Modifier
@@ -99,10 +112,10 @@ fun AttendanceBottomSheet(
                 items(HutechCampuses.ALL) { campus ->
                     val selected = campus.name == preferredCampus
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = HutechRadius.Compact,
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(HutechRadius.Compact)
                             .clickable { onSelectCampus(campus.name) },
                     ) {
                         Row(
@@ -140,7 +153,7 @@ fun AttendanceBottomSheet(
                     val filled = ch.isNotEmpty()
                     Surface(
                         modifier = Modifier.size(56.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = HutechRadius.Control,
                         color = if (filled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         border = BorderStroke(
                             width = if (filled) 2.dp else 1.dp,
@@ -175,7 +188,7 @@ fun AttendanceBottomSheet(
                 val (ok, msg) = feedback
                 val tint = if (ok) HutechColors.Emerald else HutechColors.Crimson
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = HutechRadius.Control,
                     color = tint.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth(),
@@ -210,12 +223,12 @@ fun AttendanceBottomSheet(
                     ) {
                         row.forEach { key ->
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = HutechRadius.Control,
                                 color = MaterialTheme.colorScheme.surfaceVariant,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(HutechRadius.Control)
                                     .clickable(enabled = !isSubmitting) {
                                         when (key) {
                                             "C" -> code = ""
@@ -253,7 +266,7 @@ fun AttendanceBottomSheet(
                     onDismiss()
                     onScanQrCamera()
                 },
-                shape = RoundedCornerShape(8.dp),
+                shape = HutechRadius.Control,
                 modifier = Modifier.fillMaxWidth().height(44.dp),
             ) {
                 Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -261,5 +274,137 @@ fun AttendanceBottomSheet(
                 Text("Quay lại quét QR", fontWeight = FontWeight.Bold)
             }
         }
+    }
+}
+
+/**
+ * Popup xác nhận điểm danh thành công; sau khi đóng hoặc nhấn nút chính sẽ chuyển thẳng
+ * sang bảng số buổi đã điểm danh của môn học tương ứng.
+ */
+@Composable
+fun AttendanceSuccessDialog(
+    receipt: AttendanceSuccessReceipt,
+    onContinueToAttendanceTable: () -> Unit,
+) {
+    val subjectLabel = receipt.matchedSection?.subjectName
+        ?: receipt.fallbackSubjectName
+        ?: "Môn học hiện tại"
+
+    Dialog(
+        onDismissRequest = onContinueToAttendanceTable,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp),
+            shape = HutechRadius.Hero,
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, HutechColors.Emerald.copy(alpha = 0.4f)),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = HutechColors.Emerald.copy(alpha = 0.14f),
+                    modifier = Modifier.size(60.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Điểm danh thành công",
+                            tint = HutechColors.Emerald,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Điểm danh thành công!",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+
+                Text(
+                    text = subjectLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+
+                Surface(
+                    shape = HutechRadius.Control,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        ReceiptRow("Mã điểm danh", receipt.code)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        ReceiptRow("Thời gian", receipt.timestampLabel)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        ReceiptRow("Cơ sở", receipt.campusName)
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                        Text(
+                            text = receipt.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HutechColors.Emerald,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = onContinueToAttendanceTable,
+                    shape = HutechRadius.Control,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = HutechColors.Emerald,
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Icon(Icons.Rounded.FactCheck, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(8.dp))
+                    Text(
+                        text = if (receipt.matchedSection != null) "Xem số buổi đã điểm danh" else "Mở bảng điểm danh môn học",
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }

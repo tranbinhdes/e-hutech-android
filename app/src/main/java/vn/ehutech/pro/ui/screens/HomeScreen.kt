@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -84,6 +85,7 @@ import vn.ehutech.pro.ui.components.BentoCard
 import vn.ehutech.pro.ui.components.SectionHeader
 import vn.ehutech.pro.ui.components.StatusPill
 import vn.ehutech.pro.ui.theme.HutechColors
+import vn.ehutech.pro.ui.theme.HutechRadius
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -186,7 +188,7 @@ fun HomeScreen(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(HutechRadius.Compact)
                         .clickable { showAccountSwitcher = true }
                         .padding(vertical = 2.dp),
                 ) {
@@ -237,7 +239,7 @@ fun HomeScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(HutechRadius.Hero)
                     .background(
                         Brush.linearGradient(
                             listOf(Color(0xFF0A2A66), Color(0xFF0057D9), Color(0xFF14429E)),
@@ -250,7 +252,7 @@ fun HomeScreen(
                     if (largeFont) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = HutechRadius.Pill,
                                 color = Color.White.copy(alpha = 0.16f),
                             ) {
                                 Text(
@@ -281,7 +283,7 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = HutechRadius.Pill,
                                 color = Color.White.copy(alpha = 0.16f),
                             ) {
                                 Text(
@@ -348,7 +350,7 @@ fun HomeScreen(
                         ) {
                             Button(
                                 onClick = onOpenAttendance,
-                                shape = RoundedCornerShape(8.dp),
+                                shape = HutechRadius.Control,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color.White,
@@ -368,12 +370,12 @@ fun HomeScreen(
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = HutechRadius.Control,
                                 color = Color.White.copy(alpha = 0.16f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 44.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(HutechRadius.Control)
                                     .clickable(onClick = onOpenStudentId),
                             ) {
                                 Row(
@@ -402,7 +404,7 @@ fun HomeScreen(
                         ) {
                             Button(
                                 onClick = onOpenAttendance,
-                                shape = RoundedCornerShape(8.dp),
+                                shape = HutechRadius.Control,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = Color.White,
@@ -422,11 +424,11 @@ fun HomeScreen(
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = HutechRadius.Control,
                                 color = Color.White.copy(alpha = 0.16f),
                                 modifier = Modifier
                                     .heightIn(min = 44.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(HutechRadius.Control)
                                     .clickable(onClick = onOpenStudentId),
                             ) {
                                 Row(
@@ -552,7 +554,7 @@ fun HomeScreen(
         ModalBottomSheet(
             onDismissRequest = { showAccountSwitcher = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+            shape = HutechRadius.SheetTop,
         ) {
             Column(
                 modifier = Modifier
@@ -574,7 +576,7 @@ fun HomeScreen(
                             showAccountSwitcher = false
                             onOpenAddAccount()
                         },
-                        shape = RoundedCornerShape(7.dp),
+                        shape = HutechRadius.Compact,
                     ) {
                         Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -588,7 +590,7 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(7.dp))
+                            .clip(HutechRadius.Compact)
                             .clickable {
                                 showAccountSwitcher = false
                                 onSwitchAccount(acc.username)
@@ -645,8 +647,8 @@ private fun CompactMetricCard(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.clip(HutechRadius.Tile).clickable(onClick = onClick),
+        shape = HutechRadius.Tile,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
@@ -666,8 +668,8 @@ private fun CompactMetricCard(
 @Composable
 private fun TileCard(tile: QuickTile, modifier: Modifier) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = tile.onClick),
-        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.clip(HutechRadius.Tile).clickable(onClick = tile.onClick),
+        shape = HutechRadius.Tile,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
@@ -679,7 +681,7 @@ private fun TileCard(tile: QuickTile, modifier: Modifier) {
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(HutechRadius.Compact)
                     .background(tile.tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -706,7 +708,7 @@ private fun SmallHeaderIconButton(
     isLoading: Boolean = false,
 ) {
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = CircleShape,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         modifier = Modifier.size(38.dp),

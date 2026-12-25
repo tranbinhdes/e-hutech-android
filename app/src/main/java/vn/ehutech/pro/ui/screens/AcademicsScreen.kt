@@ -75,6 +75,7 @@ import vn.ehutech.pro.ui.components.BentoCard
 import vn.ehutech.pro.ui.components.SectionHeader
 import vn.ehutech.pro.ui.components.StatusPill
 import vn.ehutech.pro.ui.theme.HutechColors
+import vn.ehutech.pro.ui.theme.HutechRadius
 
 @Composable
 fun AcademicsScreen(
@@ -140,10 +141,10 @@ fun AcademicsScreen(
                 Text("Học tập & GPA", style = MaterialTheme.typography.headlineMedium)
                 if (state.academicsSubTab == AcademicsSubTab.GRADES && state.grades.isNotEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(7.dp),
+                        shape = HutechRadius.Compact,
                         color = MaterialTheme.colorScheme.primaryContainer,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(7.dp))
+                            .clip(HutechRadius.Compact)
                             .clickable(onClick = onExportGradesCsv),
                     ) {
                         Row(
@@ -164,7 +165,7 @@ fun AcademicsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(HutechRadius.Tile)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -225,7 +226,7 @@ fun AcademicsScreen(
                             }
                             Spacer(Modifier.height(12.dp))
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = HutechRadius.Control,
                                 color = HutechColors.GoldDark.copy(alpha = 0.12f),
                                 border = BorderStroke(1.dp, HutechColors.GoldDark.copy(alpha = 0.3f)),
                             ) {
@@ -261,7 +262,7 @@ fun AcademicsScreen(
                                     label = { Text("GPA mục tiêu") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = HutechRadius.Control,
                                     modifier = Modifier.weight(1f),
                                 )
                                 OutlinedTextField(
@@ -270,14 +271,14 @@ fun AcademicsScreen(
                                     label = { Text("TC còn lại") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = HutechRadius.Control,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                             Spacer(Modifier.height(10.dp))
                             val tint = if (whatIf.feasible) HutechColors.Emerald else HutechColors.Crimson
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = HutechRadius.Control,
                                 color = tint.copy(alpha = 0.12f),
                                 border = BorderStroke(1.dp, tint.copy(alpha = 0.35f)),
                                 modifier = Modifier.fillMaxWidth(),
@@ -373,11 +374,11 @@ fun AcademicsScreen(
                             items(state.grades) { sem ->
                                 val active = sem.semesterKey == selectedGradeSemKey
                                 Surface(
-                                    shape = RoundedCornerShape(7.dp),
+                                    shape = HutechRadius.Compact,
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                     border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(7.dp))
+                                        .clip(HutechRadius.Compact)
                                         .clickable { selectedGradeSemKey = sem.semesterKey },
                                 ) {
                                     Text(
@@ -545,7 +546,7 @@ fun AcademicsScreen(
                                         else -> HutechColors.Emerald to "Đã vắng $absent buổi • Còn được nghỉ tối đa $remainingAllowed/$maxAllowedAbsent buổi (20%)"
                                     }
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = HutechRadius.Control,
                                         color = warnColor.copy(alpha = 0.12f),
                                         border = BorderStroke(1.dp, warnColor.copy(alpha = 0.35f)),
                                         modifier = Modifier.fillMaxWidth(),
@@ -614,11 +615,11 @@ fun AcademicsScreen(
                                 items(state.semesters) { sem ->
                                     val active = sem.code == state.selectedSemesterCode
                                     Surface(
-                                        shape = RoundedCornerShape(7.dp),
+                                        shape = HutechRadius.Compact,
                                         color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                         border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(7.dp))
+                                            .clip(HutechRadius.Compact)
                                             .clickable { onSelectSemester(sem.code) },
                                     ) {
                                         Text(
@@ -699,14 +700,14 @@ fun AcademicsScreen(
                             placeholder = { Text("Hỏi khái niệm hoặc tìm trong tài liệu...") },
                             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                             singleLine = true,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = HutechRadius.Control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { if(!showAddNoteBox)onOpenStudyEditor();showAddNoteBox = !showAddNoteBox },
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -716,7 +717,7 @@ fun AcademicsScreen(
                             OutlinedButton(
                                 onClick = onImportStudyFile,
                                 enabled = !state.studyImportInProgress && !state.studyImportPending,
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -735,7 +736,7 @@ fun AcademicsScreen(
                                 onValueChange = { onEditStudySubject(editor.id,it) },
                                 label = { Text("Tên môn / Chương") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(8.dp))
@@ -745,7 +746,7 @@ fun AcademicsScreen(
                                 label = { Text("Nội dung lý thuyết") },
                                 minLines = 4,
                                 maxLines = 8,
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Spacer(Modifier.height(8.dp))
@@ -754,7 +755,7 @@ fun AcademicsScreen(
                                     if(!state.studyEditorSaving)onAddStudyNote(editor,state.studyNoteRevision)
                                 },
                                 enabled = editor.draft.content.isNotBlank()&&!state.studyEditorSaving,
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text("Lưu tài liệu", fontWeight = FontWeight.Bold)
@@ -860,8 +861,8 @@ private fun AcadSegButton(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(7.dp),
+        modifier = modifier.clip(HutechRadius.Control).clickable(onClick = onClick),
+        shape = HutechRadius.Control,
         color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
     ) {

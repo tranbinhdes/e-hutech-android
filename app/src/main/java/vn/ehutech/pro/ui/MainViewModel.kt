@@ -34,6 +34,18 @@ import vn.ehutech.pro.data.model.SemesterOption
 import vn.ehutech.pro.data.repository.HutechRepository
 import vn.ehutech.pro.data.repository.RepoResult
 import vn.ehutech.pro.domain.AcademicAnalyzer
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class AttendanceSuccessReceipt(
+    val code: String,
+    val message: String,
+    val campusName: String,
+    val timestampLabel: String,
+    val matchedSection: CourseSection?,
+    val fallbackSubjectName: String?,
+)
 
 enum class MainTab { HOME, SCHEDULE, ACADEMICS, UTILITIES }
 enum class ScheduleSubTab { TIMETABLE, EXAMS }
@@ -74,6 +86,7 @@ data class AppUiState(
     val showAttendanceSheet: Boolean = false,
     val isSubmittingAttendance: Boolean = false,
     val attendanceFeedback: Pair<Boolean, String>? = null,
+    val attendanceSuccessReceipt: AttendanceSuccessReceipt? = null,
 
     val showStudentIdDialog: Boolean = false,
     val inAppPortalUrl: String? = null,
@@ -427,12 +440,43 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSubmittingAttendance = true, attendanceFeedback = null) }
             when (val res = repo.submitAttendance(account, code, campus)) {
-                is RepoResult.Success -> _uiState.update {
-                    it.copy(
-                        isSubmittingAttendance = false,
-                        attendanceFeedback = true to res.data,
-                        bannerMessage = if (!it.showAttendanceSheet) res.data else it.bannerMessage,
+                is RepoResult.Success -> {
+                    val currentState = _uiState.value
+                    var sections = currentState.courseSections
+                    if (sections.isEmpty()) {
+                        val semCode = currentState.selectedSemesterCode
+                            ?: currentState.semesters.firstOrNull()?.code
+                        if (semCode != null) {
+                            val fetched = (repo.fetchCourseSections(account, semCode) as? RepoResult.Success)?.data
+                            if (!fetched.isNullOrEmpty()) {
+                                sections = fetched
+                                _uiState.update { it.copy(courseSections = fetched, selectedSemesterCode = semCode) }
+                            }
+                        }
+                    }
+                    val outcome = res.data
+                    val (matchedSection, fallbackSubject) = resolveAttendedSection(
+                        outcome = outcome,
+                        schedule = _uiState.value.schedule,
+                        sections = sections,
                     )
+                    val stamp = SimpleDateFormat("HH:mm • dd/MM/yyyy", Locale.getDefault()).format(Date())
+                    val receipt = AttendanceSuccessReceipt(
+                        code = code.trim(),
+                        message = outcome.message,
+                        campusName = campus.shortName,
+                        timestampLabel = stamp,
+                        matchedSection = matchedSection,
+                        fallbackSubjectName = fallbackSubject,
+                    )
+                    _uiState.update {
+                        it.copy(
+                            isSubmittingAttendance = false,
+                            showAttendanceSheet = false,
+                            attendanceFeedback = true to outcome.message,
+                            attendanceSuccessReceipt = receipt,
+                        )
+                    }
                 }
                 is RepoResult.Error -> _uiState.update {
                     it.copy(
@@ -443,6 +487,111 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    fun completeAttendanceSuccessAndOpenSubject() {
+        val receipt = _uiState.value.attendanceSuccessReceipt
+        val targetSection = receipt?.matchedSection
+        _uiState.update {
+            it.copy(
+                attendanceSuccessReceipt = null,
+                selectedTab = MainTab.ACADEMICS,
+                academicsSubTab = AcademicsSubTab.COURSES,
+            )
+        }
+        if (targetSection != null) {
+            selectCourseSection(targetSection)
+        }
+    }
+
+    private fun resolveAttendedSection(
+        outcome: HutechRepository.AttendanceSubmitOutcome,
+        schedule: List<ScheduleSession>,
+        sections: List<CourseSection>,
+    ): Pair<CourseSection?, String?> {
+        // 1. Ưu tiên tuyệt đối metadata trả về trực tiếp từ API điểm danh (nếu có)
+        if (outcome.keyCheckHint.isNotBlank()) {
+            val byKey = sections.firstOrNull { it.keyCheck.equals(outcome.keyCheckHint, ignoreCase = true) }
+            if (byKey != null) return byKey to byKey.subjectName
+        }
+        if (outcome.subjectCodeHint.isNotBlank()) {
+            val byCode = sections.firstOrNull { it.subjectCode.trim().equals(outcome.subjectCodeHint, ignoreCase = true) }
+            if (byCode != null) return byCode to byCode.subjectName
+        }
+        if (outcome.subjectNameHint.isNotBlank()) {
+            val hintLower = outcome.subjectNameHint.lowercase(Locale.getDefault())
+            val byName = sections.firstOrNull { it.subjectName.trim().lowercase(Locale.getDefault()) == hintLower }
+                ?: sections.firstOrNull { it.subjectName.trim().lowercase(Locale.getDefault()).contains(hintLower) }
+            if (byName != null) return byName to byName.subjectName
+            return null to outcome.subjectNameHint
+        }
+
+        val normalizedMsg = outcome.message.trim().lowercase(Locale.getDefault())
+        if (normalizedMsg.isNotBlank() && sections.isNotEmpty()) {
+            val byMsg = sections.firstOrNull { sec ->
+                val code = sec.subjectCode.trim().lowercase(Locale.getDefault())
+                val name = sec.subjectName.trim().lowercase(Locale.getDefault())
+                (code.length >= 4 && normalizedMsg.contains(code)) ||
+                    (name.length >= 4 && normalizedMsg.contains(name))
+            }
+            if (byMsg != null) return byMsg to byMsg.subjectName
+        }
+
+        // 2. Khớp theo tiết học đang diễn ra (hoặc sát giờ trong ±60 phút)
+        val now = Date()
+        val todayStr = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(now)
+        val nowHm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+        val nowMinutes = parseHmToMinutes(nowHm) ?: 0
+        val todaySessions = schedule
+            .filter { it.dateStr.trim() == todayStr }
+            .sortedWith(compareBy<ScheduleSession>({ it.startPeriod }, { it.startTime }))
+
+        val activeSession = todaySessions.firstOrNull { s ->
+            val start = parseHmToMinutes(s.startTime) ?: return@firstOrNull false
+            val end = parseHmToMinutes(s.endTime) ?: (start + 90)
+            nowMinutes in (start - 30)..(end + 30)
+        } ?: todaySessions
+            .mapNotNull { s ->
+                val start = parseHmToMinutes(s.startTime) ?: return@mapNotNull null
+                val end = parseHmToMinutes(s.endTime) ?: (start + 90)
+                val dist = when {
+                    nowMinutes < start -> start - nowMinutes
+                    nowMinutes > end -> nowMinutes - end
+                    else -> 0
+                }
+                if (dist <= 60) s to dist else null
+            }
+            .minByOrNull { it.second }
+            ?.first
+
+        if (activeSession != null) {
+            val codeUpper = activeSession.subjectCode.trim().uppercase(Locale.getDefault())
+            val groupNorm = activeSession.group.trim().uppercase(Locale.getDefault())
+            val nameLower = activeSession.subjectName.trim().lowercase(Locale.getDefault())
+            // Ưu tiên khớp cả mã môn + nhóm/tổ (phân biệt Lý thuyết vs Thực hành)
+            val matched = sections.firstOrNull { sec ->
+                codeUpper.isNotBlank() &&
+                    sec.subjectCode.trim().equals(codeUpper, ignoreCase = true) &&
+                    groupNorm.isNotBlank() &&
+                    sec.group.trim().equals(groupNorm, ignoreCase = true)
+            } ?: sections.firstOrNull { sec ->
+                (codeUpper.isNotBlank() && sec.subjectCode.trim().equals(codeUpper, ignoreCase = true)) ||
+                    (nameLower.isNotBlank() && sec.subjectName.trim().lowercase(Locale.getDefault()) == nameLower)
+            } ?: sections.firstOrNull { sec ->
+                nameLower.isNotBlank() && sec.subjectName.trim().lowercase(Locale.getDefault()).contains(nameLower)
+            }
+            return matched to activeSession.subjectName
+        }
+
+        return null to null
+    }
+
+    private fun parseHmToMinutes(hm: String): Int? {
+        val parts = hm.trim().split(":")
+        if (parts.size < 2) return null
+        val h = parts[0].toIntOrNull() ?: return null
+        val m = parts[1].toIntOrNull() ?: return null
+        return h * 60 + m
     }
 
     fun loadNotices(categoryKey: String, force: Boolean = false) {

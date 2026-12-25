@@ -75,6 +75,7 @@ import vn.ehutech.pro.ui.ScheduleSubTab
 import vn.ehutech.pro.ui.components.BentoCard
 import vn.ehutech.pro.ui.components.StatusPill
 import vn.ehutech.pro.ui.theme.HutechColors
+import vn.ehutech.pro.ui.theme.HutechRadius
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -200,7 +201,7 @@ fun ScheduleScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(HutechRadius.Tile)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -269,7 +270,7 @@ fun ScheduleScreen(
                     ) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(HutechRadius.Compact)
                                 .clickable { onChangeWeek(0) }
                                 .padding(horizontal = 10.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -324,7 +325,7 @@ fun ScheduleScreen(
 
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(HutechRadius.Compact)
                             .clickable { onChangeWeek(0) }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -423,7 +424,7 @@ fun ScheduleScreen(
                         item {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp),
+                                shape = HutechRadius.Tile,
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
                             ) {
@@ -529,7 +530,7 @@ fun ScheduleScreen(
             onDismissRequest = { selectedSession = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = MaterialTheme.colorScheme.surface,
-            shape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp),
+            shape = HutechRadius.SheetTop,
         ) {
             SessionDetailSheetContent(session = active)
         }
@@ -582,9 +583,9 @@ private fun ClassicTimetableCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(HutechRadius.Control)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = HutechRadius.Control,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
     ) {
@@ -738,7 +739,7 @@ private fun SessionDetailSheetContent(session: ScheduleSession) {
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(8.dp),
+            shape = HutechRadius.Control,
             color = MaterialTheme.colorScheme.surface,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
         ) {
@@ -769,7 +770,7 @@ private fun SessionDetailSheetContent(session: ScheduleSession) {
             Spacer(Modifier.height(12.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(8.dp),
+                shape = HutechRadius.Control,
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
             ) {
@@ -799,7 +800,7 @@ private fun SessionDetailSheetContent(session: ScheduleSession) {
                                 val geoUri = Uri.parse("geo:${roomInfo.lat},${roomInfo.lng}?q=${roomInfo.lat},${roomInfo.lng}($label)")
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, geoUri)) }
                             },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = HutechRadius.Compact,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Icon(Icons.Rounded.Map, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -876,9 +877,9 @@ private fun CompactSegChip(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(HutechRadius.Control)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(8.dp),
+        shape = HutechRadius.Control,
         color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)) else null,
     ) {
@@ -1048,7 +1049,7 @@ private fun SemesterSubjectSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(HutechRadius.Compact)
                     .clickable { onClickSession(run.sampleSession) }
                     .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1069,7 +1070,7 @@ private fun SemesterSubjectSection(
                 }
                 Spacer(Modifier.width(8.dp))
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = HutechRadius.Micro,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
                 ) {
                     Row(

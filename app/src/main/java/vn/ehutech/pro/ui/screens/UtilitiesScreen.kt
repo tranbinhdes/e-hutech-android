@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -96,6 +97,7 @@ import vn.ehutech.pro.ui.components.BentoCard
 import vn.ehutech.pro.ui.components.SectionHeader
 import vn.ehutech.pro.ui.components.StatusPill
 import vn.ehutech.pro.ui.theme.HutechColors
+import vn.ehutech.pro.ui.theme.HutechRadius
 import java.io.File
 
 @Composable
@@ -216,7 +218,7 @@ fun UtilitiesScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(HutechRadius.Tile)
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -250,11 +252,11 @@ fun UtilitiesScreen(
                         items(allSources) { src ->
                             val active = src.key == state.noticeCategory
                             Surface(
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Compact,
                                 color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .clip(HutechRadius.Compact)
                                     .clickable { onSelectNoticeCategory(src.key) },
                             ) {
                                 Text(
@@ -341,9 +343,9 @@ fun UtilitiesScreen(
                             items(criteria) { c ->
                                 val active = c == selectedCriterion
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = HutechRadius.Compact,
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { selectedCriterion = c },
+                                    modifier = Modifier.clip(HutechRadius.Compact).clickable { selectedCriterion = c },
                                 ) {
                                     Text(
                                         c,
@@ -361,7 +363,7 @@ fun UtilitiesScreen(
                             onValueChange = { evidenceTitle = it },
                             placeholder = { Text("Tên sự kiện (VD: Giải chạy bộ HUTECH, Hiến máu...)", fontSize = 12.sp) },
                             singleLine = true,
-                            shape = RoundedCornerShape(8.dp),
+                            shape = HutechRadius.Control,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(8.dp))
@@ -371,7 +373,7 @@ fun UtilitiesScreen(
                         ) {
                             OutlinedButton(
                                 onClick = { launchSv5tCamera() },
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -380,7 +382,7 @@ fun UtilitiesScreen(
                             }
                             OutlinedButton(
                                 onClick = { galleryPickerLauncher.launch("image/*") },
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                                 modifier = Modifier.weight(1f),
                             ) {
                                 Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -399,7 +401,7 @@ fun UtilitiesScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(140.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(HutechRadius.Control)
                                     .background(MaterialTheme.colorScheme.surfaceVariant),
                             ) {
                                 previewBmp?.let { bmp ->
@@ -411,13 +413,13 @@ fun UtilitiesScreen(
                                     )
                                 }
                                 Surface(
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = CircleShape,
                                     color = Color.Black.copy(alpha = 0.6f),
                                     modifier = Modifier
                                         .align(Alignment.TopEnd)
                                         .padding(6.dp)
                                         .size(28.dp)
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .clip(CircleShape)
                                         .clickable {
                                             runCatching { File(pendingPhotoPath).delete() }
                                             pendingPhotoPath = ""
@@ -439,7 +441,7 @@ fun UtilitiesScreen(
                                 Toast.makeText(context, "Đã lưu vào Kho minh chứng SV5T!", Toast.LENGTH_SHORT).show()
                             },
                             enabled = evidenceTitle.isNotBlank(),
-                            shape = RoundedCornerShape(8.dp),
+                            shape = HutechRadius.Control,
                             modifier = Modifier.fillMaxWidth().height(46.dp),
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -469,7 +471,7 @@ fun UtilitiesScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(HutechRadius.Control)
                                     .clickable { onOpenUrl(url) }
                                     .padding(vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -503,9 +505,9 @@ fun UtilitiesScreen(
                             items(listOf("Tất cả") + criteria) { c ->
                                 val active = c == filterCriterion
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = HutechRadius.Compact,
                                     color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { filterCriterion = c },
+                                    modifier = Modifier.clip(HutechRadius.Compact).clickable { filterCriterion = c },
                                 ) {
                                     Text(
                                         c,
@@ -537,7 +539,7 @@ fun UtilitiesScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(58.dp)
-                                        .clip(RoundedCornerShape(7.dp))
+                                        .clip(HutechRadius.Micro)
                                         .background(MaterialTheme.colorScheme.surfaceVariant),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -590,7 +592,7 @@ fun UtilitiesScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text("Tài khoản đã lưu (${state.accounts.size})", style = MaterialTheme.typography.titleMedium)
-                            OutlinedButton(onClick = onOpenAddAccount, shape = RoundedCornerShape(7.dp)) {
+                            OutlinedButton(onClick = onOpenAddAccount, shape = HutechRadius.Compact) {
                                 Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Thêm", fontSize = 12.sp)
@@ -605,7 +607,7 @@ fun UtilitiesScreen(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .clip(HutechRadius.Compact)
                                     .clickable { onSwitchAccount(acc.username) }
                                     .padding(vertical = 8.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -642,157 +644,7 @@ fun UtilitiesScreen(
                     }
                 }
 
-                // 2. Cập nhật trực tiếp trong app
-                item {
-                    val u = state.updateInfo
-                    BentoCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.hutech_logo_crest),
-                                contentDescription = "Biểu trưng HUTECH",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.height(34.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "eHutech Pro · v${vn.ehutech.pro.BuildConfig.VERSION_NAME} (${vn.ehutech.pro.BuildConfig.VERSION_CODE})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                Text(
-                                    text = "Tri thức - Đạo đức - Sáng tạo",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = "Tác giả: Hira Takahashi · © 2026 Hira Takahashi",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = onCheckGitHubUpdate,
-                                enabled = !state.isCheckingUpdate && !state.isDownloadingUpdate,
-                                shape = RoundedCornerShape(7.dp),
-                            ) {
-                                Text(if (state.isCheckingUpdate) "Đang kiểm..." else "Kiểm tra", fontSize = 12.sp)
-                            }
-                        }
-                        if (state.isDownloadingUpdate) {
-                            Spacer(Modifier.height(10.dp))
-                            if (state.updateDownloadProgress < 0) {
-                                androidx.compose.material3.LinearProgressIndicator(
-                                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                                )
-                            } else {
-                                androidx.compose.material3.LinearProgressIndicator(
-                                    progress = { (state.updateDownloadProgress / 100f).coerceIn(0f, 1f) },
-                                    modifier = Modifier.fillMaxWidth().height(6.dp),
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = if (state.updateDownloadProgress < 0) "Đang tải bản cập nhật..." else "Đang tải bản cập nhật: ${state.updateDownloadProgress}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        } else if (u != null) {
-                            Spacer(Modifier.height(8.dp))
-                            if (u.hasUpdate) {
-                                Button(
-                                    onClick = {
-                                        if (!u.downloadUrl.isNullOrBlank()) onDownloadUpdate()
-                                        else onOpenUrl(u.releasePageUrl)
-                                    },
-                                    shape = RoundedCornerShape(7.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text(
-                                        if (!u.downloadUrl.isNullOrBlank()) "Tải & Cài ngay v${u.latestVersion}" else "Mở bản v${u.latestVersion} trên GitHub",
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            } else {
-                                StatusPill("Đang là bản mới nhất", HutechColors.Emerald)
-                            }
-                        }
-                        if (!state.isDownloadingUpdate && !state.updateError.isNullOrBlank()) {
-                            Spacer(Modifier.height(6.dp))
-                            Text(state.updateError, color = HutechColors.Crimson, style = MaterialTheme.typography.labelMedium)
-                        }
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
-                        Text(
-                            text = "Giới thiệu, Giấy phép & Quyền riêng tư",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    val txt = runCatching {
-                                        context.assets.open("LICENSE.txt").bufferedReader().use { it.readText() }
-                                    }.getOrDefault("Không thể đọc tệp LICENSE.txt ngoại tuyến.")
-                                    viewingLegalDoc = "Giấy phép MIT (SPDX: MIT)" to txt
-                                },
-                                shape = RoundedCornerShape(7.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text("MIT", fontSize = 12.sp, maxLines = 1)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val txt = runCatching {
-                                        context.assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() }
-                                    }.getOrDefault("Không thể đọc tệp THIRD_PARTY_NOTICES.txt ngoại tuyến.")
-                                    viewingLegalDoc = "Ghi nhận bên thứ ba" to txt
-                                },
-                                shape = RoundedCornerShape(7.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text("Bên thứ ba", fontSize = 12.sp, maxLines = 1)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val txt = runCatching {
-                                        context.assets.open("APACHE-2.0.txt").bufferedReader().use { it.readText() }
-                                    }.getOrDefault("Không thể đọc tệp APACHE-2.0.txt ngoại tuyến.")
-                                    viewingLegalDoc = "Apache License 2.0 (Bên thứ ba)" to txt
-                                },
-                                shape = RoundedCornerShape(7.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text("Apache 2.0", fontSize = 12.sp, maxLines = 1)
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = "• Độc lập & Bản quyền: Ứng dụng tiện ích cá nhân không chính thức của Hira Takahashi (© 2026 Hira Takahashi, mã nguồn riêng cấp phép MIT), không liên kết hay được bảo trợ bởi HUTECH. Tên, biểu trưng và khẩu hiệu HUTECH thuộc quyền sở hữu riêng của Trường Đại học Công nghệ TP.HCM (không thuộc giấy phép MIT).",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "• Độ chính xác & Miễn trừ: Cổng thông tin chính thức của HUTECH là nguồn có giá trị cuối cùng cho lịch học, điểm số, học phí và thông báo. Dữ liệu hiển thị có thể trễ, sai lệch hoặc tạm gián đoạn; ứng dụng cung cấp nguyên trạng (as-is), không bảo đảm. Người dùng tự đối chiếu nguồn chính thức và tự chịu trách nhiệm theo pháp luật hiện hành.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = "• Quyền riêng tư & Lưu trữ (theo mã nguồn thực tế): Lần ghi hồ sơ tài khoản mới (accounts_enc) bắt buộc mã hóa bằng Android Keystore / AES-256-GCM (fail-closed, không ghi Base64 fallback); dữ liệu Base64 cũ (nếu có) chỉ được nâng cấp khi mã hóa và ghi thành công, nếu thất bại bản cũ vẫn được giữ và khóa thao tác ghi để tránh mất dữ liệu; tên tài khoản đang dùng và cache thời khóa biểu/điểm số/ghi chú/minh chứng SV5T lưu riêng trong ứng dụng, không được mã hóa riêng. Ứng dụng kết nối trực tiếp tới hệ thống/cổng HUTECH khi bạn sử dụng, tự kiểm tra tin cổng HUTECH nền qua ReminderReceiver nếu bạn bật thông báo tin mới, và kết nối GitHub Releases khi bạn chủ động kiểm tra cập nhật; không có máy chủ trung gian hay telemetry bên thứ ba.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                // 3. Tùy chọn bật/tắt thông báo thông minh
+                // 2. Tùy chọn bật/tắt thông báo thông minh
                 item {
                     val rs = state.reminderSettings
                     BentoCard(modifier = Modifier.fillMaxWidth()) {
@@ -816,11 +668,11 @@ fun UtilitiesScreen(
                                 listOf(10, 15, 30, 45, 60).forEach { mins ->
                                     val selected = rs.minutesBefore == mins
                                     Surface(
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = HutechRadius.Compact,
                                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(8.dp))
+                                            .clip(HutechRadius.Compact)
                                             .clickable { onUpdateReminderSettings(rs.copy(minutesBefore = mins)) },
                                     ) {
                                         Text(
@@ -863,7 +715,7 @@ fun UtilitiesScreen(
                     }
                 }
 
-                // Cơ sở điểm danh mặc định
+                // 3. Cơ sở điểm danh mặc định
                 item {
                     BentoCard(modifier = Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -875,12 +727,12 @@ fun UtilitiesScreen(
                             HutechCampuses.ALL.forEach { campus ->
                                 val selected = campus.name == state.preferredCampus
                                 Surface(
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = HutechRadius.Control,
                                     color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                                     border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(HutechRadius.Control)
                                         .clickable { onSelectCampus(campus.name) },
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
@@ -900,6 +752,156 @@ fun UtilitiesScreen(
                         }
                     }
                 }
+
+                // 4. Giới thiệu, Cập nhật & Giấy phép (About)
+                item {
+                    val u = state.updateInfo
+                    BentoCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.hutech_logo_crest),
+                                contentDescription = "Biểu trưng HUTECH",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.height(34.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "eHutech Pro · v${vn.ehutech.pro.BuildConfig.VERSION_NAME} (${vn.ehutech.pro.BuildConfig.VERSION_CODE})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                                Text(
+                                    text = "Tri thức - Đạo đức - Sáng tạo",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "Tác giả: Hira Takahashi · © 2026 Hira Takahashi",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onCheckGitHubUpdate,
+                                enabled = !state.isCheckingUpdate && !state.isDownloadingUpdate,
+                                shape = HutechRadius.Control,
+                            ) {
+                                Text(if (state.isCheckingUpdate) "Đang kiểm..." else "Kiểm tra", fontSize = 12.sp)
+                            }
+                        }
+                        if (state.isDownloadingUpdate) {
+                            Spacer(Modifier.height(10.dp))
+                            if (state.updateDownloadProgress < 0) {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                                )
+                            } else {
+                                androidx.compose.material3.LinearProgressIndicator(
+                                    progress = { (state.updateDownloadProgress / 100f).coerceIn(0f, 1f) },
+                                    modifier = Modifier.fillMaxWidth().height(6.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = if (state.updateDownloadProgress < 0) "Đang tải bản cập nhật..." else "Đang tải bản cập nhật: ${state.updateDownloadProgress}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else if (u != null) {
+                            Spacer(Modifier.height(8.dp))
+                            if (u.hasUpdate) {
+                                Button(
+                                    onClick = {
+                                        if (!u.downloadUrl.isNullOrBlank()) onDownloadUpdate()
+                                        else onOpenUrl(u.releasePageUrl)
+                                    },
+                                    shape = HutechRadius.Control,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        if (!u.downloadUrl.isNullOrBlank()) "Tải & Cài ngay v${u.latestVersion}" else "Mở bản v${u.latestVersion} trên GitHub",
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            } else {
+                                StatusPill("Đang là bản mới nhất", HutechColors.Emerald)
+                            }
+                        }
+                        if (!state.isDownloadingUpdate && !state.updateError.isNullOrBlank()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(state.updateError, color = HutechColors.Crimson, style = MaterialTheme.typography.labelMedium)
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outline)
+                        Text(
+                            text = "Giới thiệu, Giấy phép & Quyền riêng tư",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    val txt = runCatching {
+                                        context.assets.open("LICENSE.txt").bufferedReader().use { it.readText() }
+                                    }.getOrDefault("Không thể đọc tệp LICENSE.txt ngoại tuyến.")
+                                    viewingLegalDoc = "Giấy phép MIT (SPDX: MIT)" to txt
+                                },
+                                shape = HutechRadius.Compact,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("MIT", fontSize = 12.sp, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val txt = runCatching {
+                                        context.assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() }
+                                    }.getOrDefault("Không thể đọc tệp THIRD_PARTY_NOTICES.txt ngoại tuyến.")
+                                    viewingLegalDoc = "Ghi nhận bên thứ ba" to txt
+                                },
+                                shape = HutechRadius.Compact,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Bên thứ ba", fontSize = 12.sp, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val txt = runCatching {
+                                        context.assets.open("APACHE-2.0.txt").bufferedReader().use { it.readText() }
+                                    }.getOrDefault("Không thể đọc tệp APACHE-2.0.txt ngoại tuyến.")
+                                    viewingLegalDoc = "Apache License 2.0 (Bên thứ ba)" to txt
+                                },
+                                shape = HutechRadius.Compact,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Apache 2.0", fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "• Độc lập & Bản quyền: Ứng dụng tiện ích cá nhân không chính thức của Hira Takahashi (© 2026 Hira Takahashi, mã nguồn riêng cấp phép MIT), không liên kết hay được bảo trợ bởi HUTECH. Tên, biểu trưng và khẩu hiệu HUTECH thuộc quyền sở hữu riêng của Trường Đại học Công nghệ TP.HCM (không thuộc giấy phép MIT).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "• Độ chính xác & Miễn trừ: Cổng thông tin chính thức của HUTECH là nguồn có giá trị cuối cùng cho lịch học, điểm số, học phí và thông báo. Dữ liệu hiển thị có thể trễ, sai lệch hoặc tạm gián đoạn; ứng dụng cung cấp nguyên trạng (as-is), không bảo đảm. Người dùng tự đối chiếu nguồn chính thức và tự chịu trách nhiệm theo pháp luật hiện hành.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "• Quyền riêng tư & Lưu trữ (theo mã nguồn thực tế): Lần ghi hồ sơ tài khoản mới (accounts_enc) bắt buộc mã hóa bằng Android Keystore / AES-256-GCM (fail-closed, không ghi Base64 fallback); dữ liệu Base64 cũ (nếu có) chỉ được nâng cấp khi mã hóa và ghi thành công, nếu thất bại bản cũ vẫn được giữ và khóa thao tác ghi để tránh mất dữ liệu; tên tài khoản đang dùng và cache thời khóa biểu/điểm số/ghi chú/minh chứng SV5T lưu riêng trong ứng dụng, không được mã hóa riêng. Ứng dụng kết nối trực tiếp tới hệ thống/cổng HUTECH khi bạn sử dụng, tự kiểm tra tin cổng HUTECH nền qua ReminderReceiver nếu bạn bật thông báo tin mới, và kết nối GitHub Releases khi bạn chủ động kiểm tra cập nhật; không có máy chủ trung gian hay telemetry bên thứ ba.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
@@ -914,7 +916,7 @@ fun UtilitiesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 24.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = HutechRadius.Hero,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Column(
@@ -953,7 +955,7 @@ fun UtilitiesScreen(
                     }
                     Button(
                         onClick = { viewingLegalDoc = null },
-                        shape = RoundedCornerShape(7.dp),
+                        shape = HutechRadius.Control,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Đóng")
@@ -980,7 +982,7 @@ fun UtilitiesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = HutechRadius.Hero,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Column(
@@ -1011,7 +1013,7 @@ fun UtilitiesScreen(
                             contentScale = ContentScale.FillWidth,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp)),
+                                .clip(HutechRadius.Control),
                         )
                     }
                     Row(
@@ -1023,7 +1025,7 @@ fun UtilitiesScreen(
                                 viewingEvidence = null
                                 onOpenUrl("https://sinhvien.hutech.edu.vn/workspace")
                             },
-                            shape = RoundedCornerShape(7.dp),
+                            shape = HutechRadius.Control,
                             modifier = Modifier.weight(1f),
                         ) {
                             Text("Nộp lên Web", fontWeight = FontWeight.Bold, fontSize = 13.sp)
@@ -1042,7 +1044,7 @@ fun UtilitiesScreen(
                                         context.startActivity(Intent.createChooser(share, "Chia sẻ ảnh minh chứng"))
                                     }
                                 },
-                                shape = RoundedCornerShape(7.dp),
+                                shape = HutechRadius.Control,
                             ) {
                                 Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -1080,8 +1082,8 @@ private fun UtilSegButton(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(7.dp),
+        modifier = modifier.clip(HutechRadius.Control).clickable(onClick = onClick),
+        shape = HutechRadius.Control,
         color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceVariant,
         border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.outline) else null,
     ) {

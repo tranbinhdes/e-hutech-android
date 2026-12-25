@@ -273,7 +273,14 @@ class HutechRepository(
         return updated
     }
 
-    suspend fun submitAttendance(account: SavedAccount, code: String, campus: CampusLocation): RepoResult<String> {
+    data class AttendanceSubmitOutcome(
+        val message: String,
+        val keyCheckHint: String = "",
+        val subjectCodeHint: String = "",
+        val subjectNameHint: String = "",
+    )
+
+    suspend fun submitAttendance(account: SavedAccount, code: String, campus: CampusLocation): RepoResult<AttendanceSubmitOutcome> {
         if (account.isDemo) {
             return RepoResult.Error("Tài khoản demo không thể điểm danh thật.")
         }
@@ -308,7 +315,21 @@ class HutechRepository(
         }
         val msg = obj.optString("message").takeIf { it.isNotBlank() && it != "null" }
             ?: "Điểm danh thành công (đã xác nhận từ máy chủ)."
-        return RepoResult.Success(msg)
+        val payload = obj.optJSONObject("data") ?: obj.optJSONObject("result") ?: obj
+        val keyHint = payload.optClean("key_check", "key_lop_hoc_phan")
+            .ifBlank { obj.optClean("key_check", "key_lop_hoc_phan") }
+        val codeHint = payload.optClean("ma_mon_hoc", "ma_hp")
+            .ifBlank { obj.optClean("ma_mon_hoc", "ma_hp") }
+        val nameHint = payload.optClean("ten_mon_hoc", "ten_hp", "mon_hoc")
+            .ifBlank { obj.optClean("ten_mon_hoc", "ten_hp", "mon_hoc") }
+        return RepoResult.Success(
+            AttendanceSubmitOutcome(
+                message = msg,
+                keyCheckHint = keyHint,
+                subjectCodeHint = codeHint,
+                subjectNameHint = nameHint,
+            ),
+        )
     }
 
     suspend fun fetchPortalNotices(

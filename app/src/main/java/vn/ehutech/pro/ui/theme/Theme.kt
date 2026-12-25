@@ -104,12 +104,24 @@ private val HutechTypography = Typography(
 )
 
 
+object HutechRadius {
+    val NavPill = RoundedCornerShape(28.dp)
+    val SheetTop = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val Hero = RoundedCornerShape(22.dp)
+    val Card = RoundedCornerShape(18.dp)
+    val Tile = RoundedCornerShape(16.dp)
+    val Control = RoundedCornerShape(12.dp)
+    val Compact = RoundedCornerShape(10.dp)
+    val Micro = RoundedCornerShape(8.dp)
+    val Pill = RoundedCornerShape(999.dp)
+}
+
 private val HutechShapes = Shapes(
-    extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(6.dp),
-    medium = RoundedCornerShape(8.dp),
-    large = RoundedCornerShape(8.dp),
-    extraLarge = RoundedCornerShape(8.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = HutechRadius.Compact,
+    medium = HutechRadius.Control,
+    large = HutechRadius.Card,
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable

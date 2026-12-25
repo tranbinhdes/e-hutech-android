@@ -55,12 +55,14 @@ import vn.ehutech.pro.ui.components.FloatingGlassNavBar
 import vn.ehutech.pro.ui.components.StudentIdCardDialog
 import vn.ehutech.pro.ui.screens.AcademicsScreen
 import vn.ehutech.pro.ui.screens.AttendanceBottomSheet
+import vn.ehutech.pro.ui.screens.AttendanceSuccessDialog
 import vn.ehutech.pro.ui.screens.HomeScreen
 import vn.ehutech.pro.ui.screens.InAppPortalScreen
 import vn.ehutech.pro.ui.screens.LoginScreen
 import vn.ehutech.pro.ui.screens.ScheduleScreen
 import vn.ehutech.pro.ui.screens.UtilitiesScreen
 import vn.ehutech.pro.ui.theme.EHutechProTheme
+import vn.ehutech.pro.ui.theme.HutechRadius
 import java.io.File
 
 class MainActivity : ComponentActivity() {
@@ -288,6 +290,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    state.attendanceSuccessReceipt?.let { receipt ->
+                        AttendanceSuccessDialog(
+                            receipt = receipt,
+                            onContinueToAttendanceTable = { viewModel.completeAttendanceSuccessAndOpenSubject() },
+                        )
+                    }
+
                     if (state.showStudentIdDialog) {
                         state.activeAccount?.let { acc ->
                             StudentIdCardDialog(
@@ -453,7 +462,7 @@ private fun AddAccountDialog(
                     onValueChange = { username = it },
                     label = { Text("MSSV") },
                     singleLine = true,
-                    shape = RoundedCornerShape(7.dp),
+                    shape = HutechRadius.Control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
@@ -462,7 +471,7 @@ private fun AddAccountDialog(
                     label = { Text("Mật khẩu") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
-                    shape = RoundedCornerShape(7.dp),
+                    shape = HutechRadius.Control,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (!error.isNullOrBlank()) {
@@ -471,7 +480,7 @@ private fun AddAccountDialog(
             }
         },
         confirmButton = {
-            Button(shape = RoundedCornerShape(6.dp), 
+            Button(shape = HutechRadius.Control, 
                 onClick = { onLogin(username, password) },
                 enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
             ) {
@@ -479,7 +488,7 @@ private fun AddAccountDialog(
             }
         },
         dismissButton = {
-            TextButton(shape = RoundedCornerShape(6.dp), onClick = onDismiss) { Text("Hủy") }
+            TextButton(shape = HutechRadius.Compact, onClick = onDismiss) { Text("Hủy") }
         },
     )
 }

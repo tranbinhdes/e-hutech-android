@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import vn.ehutech.pro.ui.components.BentoCard
 import vn.ehutech.pro.ui.theme.HutechColors
+import vn.ehutech.pro.ui.theme.HutechRadius
 
 @Composable
 fun LoginScreen(
@@ -124,7 +125,7 @@ fun LoginScreen(
                 leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                shape = RoundedCornerShape(8.dp),
+                shape = HutechRadius.Control,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(12.dp))
@@ -152,14 +153,14 @@ fun LoginScreen(
                     },
                 ),
                 singleLine = true,
-                shape = RoundedCornerShape(8.dp),
+                shape = HutechRadius.Control,
                 modifier = Modifier.fillMaxWidth(),
             )
 
             if (!errorMessage.isNullOrBlank()) {
                 Spacer(Modifier.height(10.dp))
                 Surface(
-                    shape = RoundedCornerShape(7.dp),
+                    shape = HutechRadius.Control,
                     color = HutechColors.Crimson.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, HutechColors.Crimson.copy(alpha = 0.35f)),
                 ) {
@@ -177,7 +178,7 @@ fun LoginScreen(
             Button(
                 onClick = { onLogin(username.trim(), password) },
                 enabled = !isLoading && username.isNotBlank() && password.isNotBlank(),
-                shape = RoundedCornerShape(8.dp),
+                shape = HutechRadius.Control,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 if (isLoading) {

@@ -107,7 +107,7 @@ object EhutechWidgetUpdater {
         val bmp = runCatching {
             val hints = mapOf(
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M,
-                EncodeHintType.MARGIN to 1,
+                EncodeHintType.MARGIN to 2,
                 EncodeHintType.CHARACTER_SET to "UTF-8",
             )
             val matrix = MultiFormatWriter().encode(mssv, BarcodeFormat.QR_CODE, sizePx, sizePx, hints)
@@ -135,7 +135,7 @@ object EhutechWidgetUpdater {
         if (minW <= 0 || minH <= 0) return defaultTier to false
         val tier = when {
             minW < 210 -> WidgetTier.SMALL
-            minH >= 190 -> WidgetTier.LARGE
+            minH >= 155 -> WidgetTier.LARGE
             else -> WidgetTier.MEDIUM
         }
         val isExtraTall = minH >= 260
@@ -189,7 +189,7 @@ object EhutechWidgetUpdater {
     ): RemoteViews {
         return when (tier) {
             WidgetTier.SMALL -> RemoteViews(context.packageName, R.layout.widget_ehutech_small).apply {
-                setTextViewText(R.id.widget_badge, snap.badge)
+                setTextViewText(R.id.widget_badge, snap.badgeCompact)
                 setTextViewText(R.id.widget_subject, snap.subject)
                 setTextViewText(R.id.widget_time_room, snap.timeRoomCompact)
                 setOnClickPendingIntent(R.id.widget_root, actionPendingIntent(context, ACTION_OPEN_TKB, 9001))

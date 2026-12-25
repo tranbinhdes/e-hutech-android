@@ -12,8 +12,8 @@ android {
         applicationId = "vn.ehutech.pro"
         minSdk = 26
         targetSdk = 35
-        versionCode = 281
-        versionName = "1.0.4"
+        versionCode = 282
+        versionName = "1.0.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

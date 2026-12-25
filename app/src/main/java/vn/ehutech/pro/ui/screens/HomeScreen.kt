@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.LaptopMac
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -110,6 +111,7 @@ fun HomeScreen(
     onOpenSchedule: (ScheduleSubTab) -> Unit,
     onOpenAcademics: (AcademicsSubTab) -> Unit,
     onOpenUrl: (String) -> Unit,
+    onOpenAppOrUrl: (List<String>, String) -> Unit = { _, url -> onOpenUrl(url) },
     onSwitchAccount: (String) -> Unit,
     onLogoutAccount: (String) -> Unit,
     onOpenAddAccount: () -> Unit,
@@ -152,14 +154,25 @@ fun HomeScreen(
     }
 
     // Dịch vụ Cổng Sinh viên (sinhvien.hutech.edu.vn/workspace) — không trùng với thanh điều hướng dưới
-    val workspaceServices = remember(onOpenUrl) {
+    val workspaceServices = remember(onOpenUrl, onOpenAppOrUrl) {
         listOf(
             QuickTile("Học phí", Icons.Rounded.AccountBalanceWallet, HutechColors.GoldDark) { onOpenUrl("https://hocvudientu.hutech.edu.vn") },
             QuickTile("Đánh giá ĐRL", Icons.Rounded.EmojiEvents, HutechColors.Emerald) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
             QuickTile("Đánh giá GV", Icons.AutoMirrored.Rounded.Assignment, HutechColors.Sky) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
             QuickTile("Xác nhận SV", Icons.Rounded.VerifiedUser, HutechColors.CobaltDark) { onOpenUrl("https://sinhvien.hutech.edu.vn/workspace") },
             QuickTile("ĐKHP", Icons.Rounded.CalendarMonth, HutechColors.Amber) { onOpenUrl("https://hocvudientu.hutech.edu.vn") },
-            QuickTile("LMS / Thư viện", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF06B6D4)) { onOpenUrl("https://lib.hutech.edu.vn") },
+            QuickTile("LMS", Icons.Rounded.LaptopMac, Color(0xFF2563EB)) {
+                onOpenAppOrUrl(
+                    listOf("vn.edu.hutech.lms", "com.goamazing.hutech", "com.moodle.moodlemobile"),
+                    "https://lms.hutech.edu.vn",
+                )
+            },
+            QuickTile("Thư viện", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF06B6D4)) {
+                onOpenAppOrUrl(
+                    listOf("vn.edu.hutech.lib", "vn.edu.hutech.library", "com.psc.libhutech"),
+                    "https://lib.hutech.edu.vn",
+                )
+            },
         )
     }
 
@@ -543,6 +556,9 @@ fun HomeScreen(
                     ) {
                         rowItems.forEach { tile ->
                             TileCard(tile, Modifier.weight(1f))
+                        }
+                        repeat(3 - rowItems.size) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }

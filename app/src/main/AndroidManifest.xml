@@ -12,6 +12,20 @@
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
+    <queries>
+        <package android:name="vn.edu.hutech.lms" />
+        <package android:name="com.goamazing.hutech" />
+        <package android:name="com.moodle.moodlemobile" />
+        <package android:name="vn.edu.hutech.lib" />
+        <package android:name="vn.edu.hutech.library" />
+        <package android:name="com.psc.libhutech" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

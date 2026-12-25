@@ -173,6 +173,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenSchedule = { viewModel.openSchedule(it) },
                                     onOpenAcademics = { viewModel.openAcademics(it) },
                                     onOpenUrl = { openExternalUrl(it) },
+                                    onOpenAppOrUrl = { packages, url -> openAppOrExternalUrl(packages, url) },
                                     onSwitchAccount = { viewModel.switchAccount(it) },
                                     onLogoutAccount = { viewModel.logoutAccount(it) },
                                     onOpenAddAccount = { viewModel.openAddAccountDialog(true) },
@@ -393,6 +394,18 @@ class MainActivity : ComponentActivity() {
         }.onFailure {
             Toast.makeText(this, "Không thể mở trình cài đặt APK.", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun openAppOrExternalUrl(packageNames: List<String>, fallbackUrl: String) {
+        for (pkg in packageNames) {
+            val launchIntent = runCatching { packageManager.getLaunchIntentForPackage(pkg) }.getOrNull()
+            if (launchIntent != null) {
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                val opened = runCatching { startActivity(launchIntent); true }.getOrDefault(false)
+                if (opened) return
+            }
+        }
+        openExternalUrl(fallbackUrl)
     }
 
     private fun openExternalUrl(url: String) {

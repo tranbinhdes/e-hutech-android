@@ -2,7 +2,7 @@
   <img src="app/src/main/res/drawable-nodpi/hutech_logo_crest.png" alt="Biểu trưng HUTECH" width="96" />
 </p>
 
-<h1 align="center">eHutech Pro 1.0.4</h1>
+<h1 align="center">eHutech Pro 1.0.5</h1>
 
 <p align="center">
   <strong>Tri thức - Đạo đức - Sáng tạo</strong><br />
@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/tranbinhdes/e-hutech-android/releases/latest">Tải APK mới nhất (v1.0.4 · build 281)</a> ·
+  <a href="https://github.com/tranbinhdes/e-hutech-android/releases/latest">Tải APK mới nhất (v1.0.5 · build 282)</a> ·
   <a href="docs/index.html">Trang giới thiệu</a> ·
   <a href="LICENSE">Giấy phép MIT</a> ·
   <a href="NOTICE">Ghi nhận bên thứ ba</a> ·
@@ -40,7 +40,7 @@
 - **Quyền sở hữu biểu trưng**: Tên gọi `"HUTECH"`, biểu trưng và khẩu hiệu `"Tri thức - Đạo đức - Sáng tạo"` thuộc quyền sở hữu riêng của Trường Đại học Công nghệ TP.HCM (HUTECH), **không thuộc phạm vi giấy phép MIT**.
 
 ## Tính năng hiện có
-- **Trang chủ Light gọn nhẹ (bo góc chọn lọc `HutechRadius`)**: đếm ngược tiết học kế tiếp, lịch thi 14 ngày, GPA tích lũy và lối tắt 1 chạm mở các cổng HUTECH bằng trình duyệt mặc định.
+- **Trang chủ Light gọn nhẹ (bo góc chọn lọc `HutechRadius`)**: đếm ngược tiết học kế tiếp, lịch thi 14 ngày, GPA tích lũy và lối tắt 1 chạm tới các cổng HUTECH (tách riêng **LMS** và **Thư viện**, ưu tiên mở app đã cài trước khi mở trình duyệt mặc định).
 - **Thẻ Sinh viên & QR chuẩn ISO**: tạo mã QR MSSV ngoại tuyến bằng `ZXing Core`, tự tăng độ sáng màn hình khi quét cổng Thư viện.
 - **Thời khóa biểu & Lịch thi**: xem theo tuần/học kỳ, xuất lịch `.ics`.
 - **GPA & Bảng điểm**: tính điểm hệ 4/10, mô phỏng What-If, xuất bảng điểm `.csv`.
@@ -53,8 +53,8 @@
 - **Kết nối mạng**: ứng dụng kết nối trực tiếp tới các cổng/API HUTECH khi bạn sử dụng, mở liên kết cổng web bằng trình duyệt mặc định, tự động kiểm tra thông báo công khai từ cổng HUTECH ở nền qua `ReminderReceiver` **nếu bạn bật tùy chọn thông báo tin mới**, và tự động kiểm tra bản phát hành mới trên GitHub Releases khi mở app (tối đa 1 lần mỗi 6 giờ, hoặc khi bạn bấm kiểm tra thủ công; luôn xác minh đúng gói `vn.ehutech.pro`, chứng chỉ ký và `versionCode` tăng nghiêm ngặt trước khi mở trình cài đặt); **không có máy chủ trung gian hay telemetry bên thứ ba**.
 
 ## Cài đặt & Nâng cấp
-1. Tải tệp `eHutech-Pro-1.0.4-release.apk` từ mục [GitHub Releases](https://github.com/tranbinhdes/e-hutech-android/releases/latest).
-2. Cài trực tiếp đè lên bản cũ (cùng `applicationId = vn.ehutech.pro`, cùng chứng chỉ ký và `versionCode = 281` tăng đơn điệu nên giữ nguyên dữ liệu cục bộ).
+1. Tải tệp `eHutech-Pro-1.0.5-release.apk` từ mục [GitHub Releases](https://github.com/tranbinhdes/e-hutech-android/releases/latest).
+2. Cài trực tiếp đè lên bản cũ (cùng `applicationId = vn.ehutech.pro`, cùng chứng chỉ ký và `versionCode = 282` tăng đơn điệu nên giữ nguyên dữ liệu cục bộ).
 3. *Lưu ý nâng cấp*: Các bản `v2.7.6` cũ so sánh theo chuỗi phiên bản (`1.0 < 2.7.6`) nên sẽ không tự báo cập nhật lên `v1.0`; hãy tải và cài thủ công 1 lần từ trang Releases. Từ `v1.0 (build 277)` trở đi, trình kiểm tra cập nhật ưu tiên so sánh theo `versionCode` tăng đơn điệu.
 
 ## Bản quyền & Giấy phép

@@ -788,8 +788,14 @@ fun UtilitiesScreen(
                                 onClick = onCheckGitHubUpdate,
                                 enabled = !state.isCheckingUpdate && !state.isDownloadingUpdate,
                                 shape = HutechRadius.Control,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
-                                Text(if (state.isCheckingUpdate) "Đang kiểm..." else "Kiểm tra", fontSize = 12.sp)
+                                Text(
+                                    text = if (state.isCheckingUpdate) "Đang kiểm..." else "Kiểm tra",
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
                             }
                         }
                         if (state.isDownloadingUpdate) {
@@ -843,7 +849,7 @@ fun UtilitiesScreen(
                         Spacer(Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             OutlinedButton(
                                 onClick = {
@@ -853,9 +859,10 @@ fun UtilitiesScreen(
                                     viewingLegalDoc = "Giấy phép MIT (SPDX: MIT)" to txt
                                 },
                                 shape = HutechRadius.Compact,
-                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(0.75f),
                             ) {
-                                Text("MIT", fontSize = 12.sp, maxLines = 1)
+                                Text("MIT", fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -865,9 +872,10 @@ fun UtilitiesScreen(
                                     viewingLegalDoc = "Ghi nhận bên thứ ba" to txt
                                 },
                                 shape = HutechRadius.Compact,
-                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1.15f),
                             ) {
-                                Text("Bên thứ ba", fontSize = 12.sp, maxLines = 1)
+                                Text("Bên thứ ba", fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = {
@@ -877,9 +885,10 @@ fun UtilitiesScreen(
                                     viewingLegalDoc = "Apache License 2.0 (Bên thứ ba)" to txt
                                 },
                                 shape = HutechRadius.Compact,
-                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1.1f),
                             ) {
-                                Text("Apache 2.0", fontSize = 12.sp, maxLines = 1)
+                                Text("Apache 2.0", fontSize = 12.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
@@ -896,7 +905,7 @@ fun UtilitiesScreen(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "• Quyền riêng tư & Lưu trữ (theo mã nguồn thực tế): Lần ghi hồ sơ tài khoản mới (accounts_enc) bắt buộc mã hóa bằng Android Keystore / AES-256-GCM (fail-closed, không ghi Base64 fallback); dữ liệu Base64 cũ (nếu có) chỉ được nâng cấp khi mã hóa và ghi thành công, nếu thất bại bản cũ vẫn được giữ và khóa thao tác ghi để tránh mất dữ liệu; tên tài khoản đang dùng và cache thời khóa biểu/điểm số/ghi chú/minh chứng SV5T lưu riêng trong ứng dụng, không được mã hóa riêng. Ứng dụng kết nối trực tiếp tới hệ thống/cổng HUTECH khi bạn sử dụng, tự kiểm tra tin cổng HUTECH nền qua ReminderReceiver nếu bạn bật thông báo tin mới, và kết nối GitHub Releases khi bạn chủ động kiểm tra cập nhật; không có máy chủ trung gian hay telemetry bên thứ ba.",
+                            text = "• Quyền riêng tư & Lưu trữ (theo mã nguồn thực tế): Lần ghi hồ sơ tài khoản mới (accounts_enc) và cache thời khóa biểu/lịch thi/điểm số (cache_data_*) bắt buộc mã hóa bằng Android Keystore / AES-256-GCM (fail-closed, không ghi Base64 fallback); dữ liệu cũ (nếu có) chỉ được nâng cấp khi mã hóa và ghi thành công, nếu thất bại bản cũ vẫn được giữ và khóa thao tác ghi để tránh mất dữ liệu; tên tài khoản đang dùng, ghi chú học tập và minh chứng SV5T lưu riêng trong ứng dụng. Ứng dụng kết nối trực tiếp tới hệ thống/cổng HUTECH khi bạn sử dụng, tự kiểm tra tin cổng HUTECH nền qua ReminderReceiver nếu bạn bật thông báo tin mới, và kết nối GitHub Releases khi bạn chủ động kiểm tra cập nhật; không có máy chủ trung gian hay telemetry bên thứ ba.",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

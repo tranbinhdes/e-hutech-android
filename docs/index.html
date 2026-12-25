@@ -108,12 +108,12 @@
     <section class="hero">
       <img src="assets/hutech_logo_crest.png" alt="Biểu trưng HUTECH" />
       <div class="hero-body">
-        <span class="badge">v1.0 · build 277 · Android 8.0+</span>
-        <h1>eHutech Pro 1.0</h1>
+        <span class="badge">v1.0.3 · build 280 · Android 8.0+</span>
+        <h1>eHutech Pro 1.0.3</h1>
         <p class="slogan">Tri thức - Đạo đức - Sáng tạo</p>
-        <p class="sub">Ứng dụng tiện ích cá nhân không chính thức dành cho sinh viên HUTECH — giao diện sáng gọn nhẹ, bo góc 4–8dp, mã hóa cục bộ trên thiết bị.</p>
+        <p class="sub">Ứng dụng tiện ích cá nhân không chính thức dành cho sinh viên HUTECH — giao diện sáng gọn nhẹ, bo góc chọn lọc, mã hóa cục bộ trên thiết bị.</p>
         <div class="actions">
-          <a class="btn btn-primary" href="https://github.com/tranbinhdes/e-hutech-android/releases/tag/v1.0">Tải APK v1.0 (GitHub Releases)</a>
+          <a class="btn btn-primary" href="https://github.com/tranbinhdes/e-hutech-android/releases/latest">Tải APK v1.0.3 (GitHub Releases)</a>
           <a class="btn" href="https://github.com/tranbinhdes/e-hutech-android">Mã nguồn &amp; Giấy phép MIT</a>
         </div>
       </div>
@@ -159,11 +159,11 @@
       </article>
       <article class="card">
         <h2>Quyền riêng tư (theo mã nguồn)</h2>
-        <p>Lần ghi hồ sơ tài khoản mới (<code>accounts_enc</code>) bắt buộc mã hóa bằng Android Keystore / AES-256-GCM (<em>fail-closed</em>, không ghi Base64 fallback); dữ liệu Base64 cũ (nếu có) chỉ được nâng cấp khi mã hóa và ghi thành công, nếu thất bại bản cũ vẫn được giữ và khóa thao tác ghi để tránh mất dữ liệu; tên tài khoản đang dùng và cache thời khóa biểu/điểm số/ghi chú/minh chứng SV5T lưu riêng trong ứng dụng, không được mã hóa riêng. Khi bật thông báo tin mới, <code>ReminderReceiver</code> kiểm tra tin công khai cổng HUTECH ở nền; không có máy chủ trung gian hay telemetry bên thứ ba.</p>
+        <p>Lần ghi hồ sơ tài khoản mới (<code>accounts_enc</code>) và cache thời khóa biểu/lịch thi/điểm số (<code>cache_data_*</code>) bắt buộc mã hóa bằng Android Keystore / AES-256-GCM (<em>fail-closed</em>, không ghi Base64 fallback); dữ liệu cũ (nếu có) chỉ được nâng cấp khi mã hóa và ghi thành công; tên tài khoản đang dùng, ghi chú học tập và minh chứng SV5T lưu riêng trong ứng dụng. Khi bật thông báo tin mới, <code>ReminderReceiver</code> kiểm tra tin công khai cổng HUTECH ở nền; không có máy chủ trung gian hay telemetry bên thứ ba.</p>
       </article>
       <article class="card">
-        <h2>Cài đặt &amp; Nâng cấp từ v2.7.x</h2>
-        <p>Tải <code>eHutech-Pro-v1.0.apk</code> và cài trực tiếp đè lên bản cũ (cùng gói <code>vn.ehutech.pro</code>, cùng chứng chỉ ký, <code>versionCode = 277 &gt; 276</code>). Bản <code>v2.7.6</code> cũ không tự báo cập nhật sang <code>v1.0</code> nên cần cài thủ công 1 lần; từ <code>v1.0</code> trở đi trình cập nhật so sánh theo <code>versionCode</code> đơn điệu.</p>
+        <h2>Cài đặt &amp; Nâng cấp</h2>
+        <p>Tải <code>eHutech-Pro-1.0.3-release.apk</code> và cài trực tiếp đè lên bản cũ (cùng gói <code>vn.ehutech.pro</code>, cùng chứng chỉ ký, <code>versionCode = 280</code> tăng đơn điệu). Bản <code>v2.7.6</code> cũ không tự báo cập nhật sang <code>v1.0+</code> nên cần cài thủ công 1 lần; từ <code>v1.0</code> trở đi trình cập nhật trong app tự kiểm tra theo <code>versionCode</code>.</p>
       </article>
     </section>
 

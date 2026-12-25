@@ -25,8 +25,9 @@ internal object ReminderCachePolicy {
         value is String && value.isNotBlank() && value.trim() !in setOf("null", "—", "-")
 
     private fun period(value: Any?): Int? = when (value) {
-        is Int -> value.takeIf { it in 1..15 }
-        is Long -> value.takeIf { it in 1L..15L }?.toInt()
+        is Int -> value.takeIf { it in 1..18 }
+        is Long -> value.takeIf { it in 1L..18L }?.toInt()
+        is String -> value.trim().toIntOrNull()?.takeIf { it in 1..18 }
         else -> null
     }
 
@@ -43,7 +44,19 @@ internal object ReminderCachePolicy {
     }
 
     private fun absent(value: Any?): Boolean =
-        value == null || value == JSONObject.NULL || (value is String && value.isBlank())
+        value == null || value == JSONObject.NULL ||
+            (value is String && (value.isBlank() || value.trim().equals("null", ignoreCase = true) || value.trim() in setOf("—", "-")))
+
+    private val flexibleScheduleDate = DateTimeFormatter.ofPattern("d/M/uuuu").withResolverStyle(ResolverStyle.STRICT)
+
+    private fun parseDateFlexible(raw: String, primary: DateTimeFormatter): LocalDate? {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank() || trimmed.equals("null", ignoreCase = true)) return null
+        val token = trimmed.substringBefore(' ').substringBefore('T')
+        return runCatching { LocalDate.parse(token, primary) }.getOrNull()
+            ?: runCatching { LocalDate.parse(token, flexibleScheduleDate) }.getOrNull()
+            ?: runCatching { LocalDate.parse(token, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull()
+    }
 
     private fun scheduleRow(group: JSONObject, row: JSONObject): Boolean {
         if (!actualSubject(group.opt("ten_hp"))) return false
@@ -57,16 +70,18 @@ internal object ReminderCachePolicy {
         val p = period(periodValue)
         val n = period(countValue)
         if ((!absent(periodValue) && p == null) || (!absent(countValue) && n == null)) return false
-        val validPeriods = p != null && n != null && p + n - 1 <= 15
-        if (p != null && n != null && !validPeriods) return false
+        val validPeriods = p != null && n != null && p + n - 1 <= 18
         if ((start == null || end == null) && !validPeriods) return false
         val resolvedStart = start ?: LocalTime.parse(AcademicAnalyzer.periodToStartTime(checkNotNull(p)))
         val resolvedEnd = end ?: LocalTime.parse(AcademicAnalyzer.periodToEndTime(checkNotNull(p), checkNotNull(n)))
         return resolvedEnd.isAfter(resolvedStart)
     }
 
-    private fun examRow(row: JSONObject): Boolean =
-        actualSubject(row.opt("ten_hp")) && time(row.opt("gio_thi")) != null
+    private fun examRow(row: JSONObject): Boolean {
+        if (!actualSubject(row.opt("ten_hp"))) return false
+        val gioThi = row.opt("gio_thi")
+        return absent(gioThi) || time(gioThi) != null
+    }
 
     fun <T> read(load: VaultCacheLoad, childKey: String, dateKey: String,
                  dateFormat: DateTimeFormatter, decode: (String) -> List<T>): CachedRows<T> {
@@ -75,25 +90,40 @@ internal object ReminderCachePolicy {
             VaultCacheLoad.Unreadable -> CachedRows.Unreadable
             is VaultCacheLoad.Loaded -> runCatching {
                 val groups = JSONArray(load.payload)
-                var expected = 0
+                var hasRowFailure = false
                 for (i in 0 until groups.length()) {
-                    val group = groups.getJSONObject(i)
-                    val children = group.getJSONArray(childKey)
+                    val group = groups.optJSONObject(i)
+                    if (group == null) {
+                        hasRowFailure = true
+                        continue
+                    }
+                    val children = group.optJSONArray(childKey) ?: continue
                     for (j in 0 until children.length()) {
-                        val row = children.getJSONObject(j)
-                        val date = row.opt(dateKey) as? String ?: return CachedRows.Unreadable
-                        LocalDate.parse(date, dateFormat)
+                        val row = children.optJSONObject(j)
+                        if (row == null) {
+                            hasRowFailure = true
+                            continue
+                        }
+                        val dateRaw = row.opt(dateKey) as? String
+                        if (dateRaw.isNullOrBlank() || dateRaw.trim().equals("null", ignoreCase = true)) continue
+                        if (parseDateFlexible(dateRaw, dateFormat) == null) {
+                            hasRowFailure = true
+                            continue
+                        }
                         val valid = when (childKey) {
                             "chi_tiet_tkb" -> scheduleRow(group, row)
                             "lich_thi" -> examRow(row)
                             else -> false
                         }
-                        if (!valid) return CachedRows.Unreadable
-                        expected++
+                        if (!valid) hasRowFailure = true
                     }
                 }
                 val rows = decode(load.payload)
-                if (rows.size == expected) CachedRows.Available(rows) else CachedRows.Unreadable
+                when {
+                    rows.isNotEmpty() -> CachedRows.Available(rows)
+                    !hasRowFailure -> CachedRows.Available(emptyList())
+                    else -> CachedRows.Unreadable
+                }
             }.getOrDefault(CachedRows.Unreadable)
         }
     }

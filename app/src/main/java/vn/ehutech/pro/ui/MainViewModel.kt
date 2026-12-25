@@ -110,6 +110,7 @@ data class AppUiState(
     val isDownloadingUpdate: Boolean = false,
     val updateDownloadProgress: Int = 0,
     val updateInfo: vn.ehutech.pro.data.remote.AppUpdateInfo? = null,
+    val showUpdateDialog: Boolean = false,
     val updateError: String? = null,
     val pendingApkFile: java.io.File? = null,
 )
@@ -177,6 +178,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         pingApi()
+        autoCheckGitHubUpdate()
     }
 
     fun toggleTheme() {
@@ -796,21 +798,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(pendingApkFile = null) }
     }
 
-    fun checkGitHubUpdate() {
+    fun dismissUpdateDialog() {
+        val latest = _uiState.value.updateInfo?.latestVersion
+        if (!latest.isNullOrBlank()) {
+            getApplication<Application>()
+                .getSharedPreferences("ehutech_update_prefs", android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putString("dismissed_version", latest)
+                .apply()
+        }
+        _uiState.update { it.copy(showUpdateDialog = false) }
+    }
+
+    private fun autoCheckGitHubUpdate() {
+        val prefs = getApplication<Application>()
+            .getSharedPreferences("ehutech_update_prefs", android.content.Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val lastCheck = prefs.getLong("last_auto_check_ms", 0L)
+        if (now - lastCheck < 6L * 60L * 60L * 1000L) return
+        prefs.edit().putLong("last_auto_check_ms", now).apply()
+        checkGitHubUpdate(silent = true)
+    }
+
+    fun checkGitHubUpdate(silent: Boolean = false) {
         viewModelScope.launch {
-            _uiState.update { it.copy(isCheckingUpdate = true, updateError = null) }
+            if (!silent) {
+                _uiState.update { it.copy(isCheckingUpdate = true, updateError = null) }
+            }
             val res = vn.ehutech.pro.data.remote.GitHubUpdateChecker.checkLatest()
             res.onSuccess { info ->
+                val prefs = getApplication<Application>()
+                    .getSharedPreferences("ehutech_update_prefs", android.content.Context.MODE_PRIVATE)
+                val dismissedVer = prefs.getString("dismissed_version", null)
+                val shouldShowDialog = info.hasUpdate && (!silent || dismissedVer != info.latestVersion)
                 _uiState.update {
                     it.copy(
                         isCheckingUpdate = false,
                         updateInfo = info,
-                        bannerMessage = if (info.hasUpdate) "Có bản mới v${info.latestVersion} trên GitHub!" else "Bạn đang dùng bản mới nhất (v${info.currentVersion}).",
+                        showUpdateDialog = shouldShowDialog || it.showUpdateDialog,
+                        bannerMessage = if (!silent) {
+                            if (info.hasUpdate) "Có bản mới v${info.latestVersion} trên GitHub!" else "Bạn đang dùng bản mới nhất (v${info.currentVersion})."
+                        } else {
+                            it.bannerMessage
+                        },
                     )
                 }
             }.onFailure { err ->
-                _uiState.update {
-                    it.copy(isCheckingUpdate = false, updateError = err.message ?: "Không kiểm tra được cập nhật.")
+                if (!silent) {
+                    _uiState.update {
+                        it.copy(isCheckingUpdate = false, updateError = err.message ?: "Không kiểm tra được cập nhật.")
+                    }
                 }
             }
         }

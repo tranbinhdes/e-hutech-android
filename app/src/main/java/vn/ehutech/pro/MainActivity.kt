@@ -57,7 +57,6 @@ import vn.ehutech.pro.ui.screens.AcademicsScreen
 import vn.ehutech.pro.ui.screens.AttendanceBottomSheet
 import vn.ehutech.pro.ui.screens.AttendanceSuccessDialog
 import vn.ehutech.pro.ui.screens.HomeScreen
-import vn.ehutech.pro.ui.screens.InAppPortalScreen
 import vn.ehutech.pro.ui.screens.LoginScreen
 import vn.ehutech.pro.ui.screens.ScheduleScreen
 import vn.ehutech.pro.ui.screens.UtilitiesScreen
@@ -146,26 +145,6 @@ class MainActivity : ComponentActivity() {
                         errorMessage = state.loginError,
                         onLogin = { u, p -> viewModel.login(u, p) },
                     )
-                } else if (state.inAppPortalUrl != null) {
-                    val acc = state.activeAccount
-                    InAppPortalScreen(
-                        initialUrl = state.inAppPortalUrl!!,
-                        darkTheme = state.darkTheme,
-                        username = if (acc != null && !acc.isDemo) acc.username else "",
-                        password = if (acc != null && !acc.isDemo) acc.password else "",
-                        sv5tEvidences = state.sv5tEvidences,
-                        onAutoSaveTheory = { title, content -> viewModel.autoSaveStudyNote(title, content) },
-                        onOpenStudentQr = { viewModel.openStudentIdDialog(true) },
-                        onClose = { viewModel.openInAppPortal(null) },
-                    )
-                    if (state.showStudentIdDialog) {
-                        state.activeAccount?.let { acc ->
-                            StudentIdCardDialog(
-                                account = acc,
-                                onDismiss = { viewModel.openStudentIdDialog(false) },
-                            )
-                        }
-                    }
                 } else {
                     BackHandler(enabled = state.selectedSection != null || state.selectedTab != MainTab.HOME) {
                         when {
@@ -193,7 +172,7 @@ class MainActivity : ComponentActivity() {
                                     onOpenAttendance = { startAttendanceQrScan() },
                                     onOpenSchedule = { viewModel.openSchedule(it) },
                                     onOpenAcademics = { viewModel.openAcademics(it) },
-                                    onOpenUrl = { viewModel.openInAppPortal(it) },
+                                    onOpenUrl = { openExternalUrl(it) },
                                     onSwitchAccount = { viewModel.switchAccount(it) },
                                     onLogoutAccount = { viewModel.logoutAccount(it) },
                                     onOpenAddAccount = { viewModel.openAddAccountDialog(true) },
@@ -243,13 +222,7 @@ class MainActivity : ComponentActivity() {
                                     state = state,
                                     onSelectSubTab = { viewModel.openUtilities(it) },
                                     onSelectNoticeCategory = { viewModel.loadNotices(it, force = false) },
-                                    onOpenUrl = { url ->
-                                        if (url.endsWith(".apk", ignoreCase = true) || url.contains("github.com")) {
-                                            openExternalUrl(url)
-                                        } else {
-                                            viewModel.openInAppPortal(url)
-                                        }
-                                    },
+                                    onOpenUrl = { url -> openExternalUrl(url) },
                                     onAddSv5tEvidence = { c, t, d, p -> viewModel.addSv5tEvidence(c, t, d, p) },
                                     onRemoveSv5tEvidence = { viewModel.removeSv5tEvidence(it) },
                                     onSelectCampus = { viewModel.setPreferredCampus(it) },
@@ -313,6 +286,22 @@ class MainActivity : ComponentActivity() {
                             onLogin = { u, p -> viewModel.login(u, p) },
                             onDismiss = { viewModel.openAddAccountDialog(false) },
                         )
+                    }
+
+                    if (state.showUpdateDialog) {
+                        state.updateInfo?.takeIf { it.hasUpdate }?.let { info ->
+                            UpdateAvailableDialog(
+                                info = info,
+                                isDownloading = state.isDownloadingUpdate,
+                                downloadProgress = state.updateDownloadProgress,
+                                errorMessage = state.updateError,
+                                onUpdateNow = {
+                                    if (!info.downloadUrl.isNullOrBlank()) viewModel.downloadAndInstallUpdate()
+                                    else openExternalUrl(info.releasePageUrl)
+                                },
+                                onDismiss = { viewModel.dismissUpdateDialog() },
+                            )
+                        }
                     }
                 }
                 }
@@ -407,10 +396,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openExternalUrl(url: String) {
+        val parsed = runCatching { Uri.parse(url.trim()) }.getOrNull()
+        val scheme = parsed?.scheme?.lowercase()
+        if (parsed == null || (scheme != "https" && scheme != "http")) {
+            Toast.makeText(this, "Liên kết không hợp lệ.", Toast.LENGTH_SHORT).show()
+            return
+        }
         runCatching {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            val browserIntent = Intent(Intent.ACTION_VIEW, parsed).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            startActivity(browserIntent)
         }.onFailure {
-            Toast.makeText(this, "Không thể mở liên kết.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Không tìm thấy trình duyệt để mở liên kết.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -489,6 +487,78 @@ private fun AddAccountDialog(
         },
         dismissButton = {
             TextButton(shape = HutechRadius.Compact, onClick = onDismiss) { Text("Hủy") }
+        },
+    )
+}
+
+@Composable
+private fun UpdateAvailableDialog(
+    info: vn.ehutech.pro.data.remote.AppUpdateInfo,
+    isDownloading: Boolean,
+    downloadProgress: Int,
+    errorMessage: String?,
+    onUpdateNow: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { if (!isDownloading) onDismiss() },
+        shape = HutechRadius.Hero,
+        title = { Text("Có bản cập nhật mới v${info.latestVersion}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Phiên bản hiện tại: v${info.currentVersion} → Mới: v${info.latestVersion}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (info.releaseNotes.isNotBlank()) {
+                    Text(
+                        text = info.releaseNotes.take(420),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (isDownloading) {
+                    if (downloadProgress < 0) {
+                        androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    } else {
+                        androidx.compose.material3.LinearProgressIndicator(
+                            progress = { (downloadProgress / 100f).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    Text(
+                        text = if (downloadProgress < 0) "Đang tải bản cập nhật..." else "Đang tải: $downloadProgress%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                if (!isDownloading && !errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = vn.ehutech.pro.ui.theme.HutechColors.Crimson,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onUpdateNow,
+                enabled = !isDownloading,
+                shape = HutechRadius.Control,
+            ) {
+                Text(if (isDownloading) "Đang tải..." else "Cập nhật ngay")
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isDownloading,
+                shape = HutechRadius.Compact,
+            ) {
+                Text("Để sau")
+            }
         },
     )
 }
